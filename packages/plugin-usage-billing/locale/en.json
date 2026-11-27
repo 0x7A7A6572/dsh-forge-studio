@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Usage Billing",
+    "description": "Aggregates real token usage from existing session logs and locks in cost at the price of each event's moment. Two entries (sidebar and composer); unpriced models are never silently billed as 0. Budget, peak/off-peak tiers, price table, and aliases are configured below on this page.",
+    "detail": "docs/intro.md"
+  }
+}

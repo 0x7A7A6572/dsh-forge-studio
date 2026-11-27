@@ -91,8 +91,11 @@ export function validateMemberName(name: string): string | undefined {
   return undefined
 }
 
-export function validateProfile(profile: AgentProfile): string | undefined {
-  if (profile.id.trim() === '') return 'profile id 不能为空'
+/**
+ * 除 id 之外的字段校验。**新建时 id 由 name 推导**（见 service.saveProfile），
+ * 所以草稿的 id 允许为空 —— 只有落盘后的记录才要求 id 非空。
+ */
+export function validateProfileFields(profile: AgentProfile): string | undefined {
   if (profile.displayName.trim() === '') return '显示名不能为空'
   if (profile.model !== null && (profile.model.provider.trim() === '' || profile.model.model.trim() === '')) {
     return 'model 需要同时填写 provider 与 model'
@@ -100,8 +103,13 @@ export function validateProfile(profile: AgentProfile): string | undefined {
   return validateMemberName(profile.name)
 }
 
-export function validateTeam(team: TeamProfile): string | undefined {
-  if (team.id.trim() === '') return 'team id 不能为空'
+export function validateProfile(profile: AgentProfile): string | undefined {
+  if (profile.id.trim() === '') return 'profile id 不能为空'
+  return validateProfileFields(profile)
+}
+
+/** 除 id 之外的团队校验；理由同 `validateProfileFields`。 */
+export function validateTeamFields(team: TeamProfile): string | undefined {
   if (team.name.trim() === '') return '团队名不能为空'
   if (team.members.length === 0) return '团队至少需要一个成员'
   const ids = new Set<string>()
@@ -111,6 +119,11 @@ export function validateTeam(team: TeamProfile): string | undefined {
     ids.add(member.profileId)
   }
   return undefined
+}
+
+export function validateTeam(team: TeamProfile): string | undefined {
+  if (team.id.trim() === '') return 'team id 不能为空'
+  return validateTeamFields(team)
 }
 
 export function contextOf(value: string | undefined, fallback: AgentContextMode = 'fresh'): AgentContextMode {

@@ -22,9 +22,9 @@ export interface SettingsSectionInjected {
   memory: MemoryRemote
 }
 
-/** 分区组件完整 props：设置外壳 owner props + 插件注入面。 */
+/** 分区组件完整 props：插件详情页 owner props + 插件注入面。 */
 export type SettingsSectionProps =
-  PropsRuntime<'settings.section'> & InjectFace<SettingsSectionInjected>
+  PropsRuntime<'plugins.bundle.config'> & InjectFace<SettingsSectionInjected>
 
 /** 页签：两个记忆作用域 + wiki 图层的实体目录。 */
 export type MemoryTab = MemoryScope | 'entity'

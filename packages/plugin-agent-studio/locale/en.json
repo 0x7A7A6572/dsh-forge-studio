@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Agent Studio",
+    "description": "Define reusable single or team agents with a one-click launch inside a session, each member with its own preset, model, and context. Agents, teams, and the pixel-office work preview are configured below on this page.",
+    "detail": "docs/intro.md"
+  }
+}

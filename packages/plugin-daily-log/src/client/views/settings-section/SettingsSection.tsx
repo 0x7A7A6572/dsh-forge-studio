@@ -13,7 +13,7 @@
 
 import { Button, IconSendOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { pluginVersion } from '../../../version.ts'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import {
   DAILY_LOG_TABS, REPORT_COMMAND_SWITCH_DESC, REPORT_COMMAND_SWITCH_HINT,
   REPORT_COMMAND_SWITCH_TITLE, useSettingsSection,
@@ -24,9 +24,11 @@ import { SourcesView } from '../sources/SourcesView.tsx'
 import { TemplatesView } from '../templates/TemplatesView.tsx'
 import styles from '../../styles/settings-section.module.css'
 
-/** 分区组件完整 props：设置外壳 owner props + 插件注入面。 */
+/** 分区组件完整 props：插件详情页 owner props + 插件注入面。 */
 export type SettingsSectionProps =
-  PropsRuntime<'settings.section'> & InjectFace<SettingsSectionInjected>
+  PropsRuntime<'plugins.bundle.config'> & InjectFace<SettingsSectionInjected>
+  // 旧设置外壳 owner 提供 close（跳去对话生成）；插件详情页没有这个回调，按可选使用。
+  & { readonly close?: () => void }
 
 /** 工作报告分区。 */
 export function SettingsSection(props: SettingsSectionProps): JSX.Element {
@@ -37,10 +39,6 @@ export function SettingsSection(props: SettingsSectionProps): JSX.Element {
 
   return (
     <div className={styles.root} data-dsh-dailylog-ui="">
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>工作报告</h2>
-        <span className={styles.version} title="插件版本">v{pluginVersion()}</span>
-      </div>
       <p className={styles.intro}>
         把 Git 提交与本地 agent 会话，按模板整理成日报 / 周报 / 月报。正文由左侧对话里的 AI 撰写，这里管数据源、报告与模板。
       </p>
@@ -77,7 +75,7 @@ export function SettingsSection(props: SettingsSectionProps): JSX.Element {
             variant="outline"
             size="sm"
             icon={<IconSendOutlineRegular size={14} />}
-            onClick={() => { props.close() }}
+            onClick={() => { props.close?.() }}
           >
             去对话生成
           </Button>

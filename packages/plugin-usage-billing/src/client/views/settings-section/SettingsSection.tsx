@@ -19,7 +19,6 @@
 import { useId } from "react";
 import type { KeyboardEvent } from "react";
 import { Input } from "@deepseek-ai/dsh-client-ui-primitives";
-import { pluginVersion } from "../../../version.ts";
 import { BackfillLedgerNote } from "../../components/BackfillLedgerNote.tsx";
 import { BackfillNotice } from "../../components/BackfillNotice.tsx";
 import { BudgetNotice } from "../../components/BudgetNotice.tsx";
@@ -123,12 +122,6 @@ export function SettingsSection(props: SettingsSectionProps): JSX.Element {
 
   return (
     <section className={styles.section} data-dsh-usage-billing>
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>计费</h2>
-        <span className={styles.version} title="插件版本">
-          v{pluginVersion()}
-        </span>
-      </div>
       <p className={styles.intro}>
         统计各模型与子代理的用量与费用，按事件发生时刻的价表锁定。
       </p>

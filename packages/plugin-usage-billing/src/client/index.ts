@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // 槽位契约是全局 `SlotMap` 的类型增广，声明方在本包之外；这些 import 全部 type-only
 // （无运行时依赖、构建后不残留），但三个包都要写进 devDependencies。
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -35,7 +36,8 @@ export const inject = ['slots', 'remote', 'configForms']
 // 槽位 id 必须带 `zzerx-` 前缀：`usage-billing` 已被同时挂载的参考插件占用。
 export const ENTRY_SLOT_ID = 'zzerx-usage-billing'
 export const COMPOSER_SLOT_ID = 'zzerx-usage-billing-composer'
-export const SETTINGS_SECTION_ID = 'zzerx-usage-billing'
+/** 插件详情页配置分区的 key：bundle 包名（keyed 槽，见 plugins.bundle.config）。 */
+export const BUNDLE_CONFIG_KEY = '@zzerx/dsh-plugin-usage-billing'
 export const ENTRY_LABEL = '计费'
 
 /**
@@ -100,11 +102,12 @@ export function apply(ctx: Context): void {
         inject: (sessionId: string) => ({ billing: usageBillingOf(d), store, scope, sessionId, query, revalidate }),
       }, ComposerEntry))
 
-      d.slots.inject('settings.section', () => d.slots.register({
-        name: 'settings.section',
-        id: SETTINGS_SECTION_ID,
-        order: 40,
-        label: ENTRY_LABEL,
+      // 插件详情页（侧栏「插件」→ 计费）的配置分区：keyed 槽，key = bundle 包名。
+      // 渲染在详情页描述之下、rows 之上；宿主自建 schema 页仍由 host 侧
+      // settings.configure({ auto: false }) 关掉（见 src/settings.ts）。
+      d.slots.inject('plugins.bundle.config', () => d.slots.register({
+        name: 'plugins.bundle.config',
+        key: BUNDLE_CONFIG_KEY,
         inject: () => ({ billing: usageBillingOf(d), scope, store, query, revalidate, themes, failures }),
       }, SettingsSection))
     })

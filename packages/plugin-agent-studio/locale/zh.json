@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "智能体工坊",
+    "description": "自定义可复用的单 Agent / 团队 Agent，会话内一键选择启动，每成员独立 preset / 模型 / 上下文。智能体、团队与像素办公室工作预览在本详情页下方配置。",
+    "detail": "docs/intro.zh.md"
+  }
+}

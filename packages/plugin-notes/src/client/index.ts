@@ -1,6 +1,7 @@
 /**
  * client 入口：挂载 notes 远程命名空间，再注册便签板主面板（main keyed 槽 + 同名
- * sidebar.panellist 图标，两者 id 必须一致）、会话区增量入口、右侧栏 tab 类型与设置分区。
+ * sidebar.panellist 图标，两者 id 必须一致）、会话区增量入口、右侧栏 tab 类型与
+ * 插件详情页配置分区（plugins.bundle.config，key = bundle 包名）。
  * 跨包一律 type-only import：只为带进 SlotMap 增广，运行时零依赖。
  */
 
@@ -18,8 +19,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // type-only：sidebar.right.* 座位声明 + Context 上的 sidebarRightTabs。
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-// type-only：settings.section 槽位声明。
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+// type-only：plugins.bundle.config 槽位声明（插件详情页配置分区，见 slot-contract）。
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { NoteOpenMode, NotesConfig, NotesEntryConfig } from '../types.ts'
 import { DEFAULT_NOTES_ENTRY_CONFIG, NOTES_NAMESPACE, notesOpenMode } from '../types.ts'
 import { mountNotesRemote, notesOf } from './core/notes-remote.ts'
@@ -206,11 +207,12 @@ export function apply(ctx: Context): void {
         label: '快捷新建便签',
       }, () => createElement(NotesQuickAddOverlay, { ...face })))
 
-      ctx.slots.inject('settings.section', () => ctx.slots.register({
-        name: 'settings.section',
-        id: 'notes',
-        order: ORDER,
-        label: '便签',
+      // 插件详情页（侧栏「插件」→ 便签）的配置分区：keyed 槽，key = bundle 包名。
+      // 渲染在详情页描述之下、rows 之上；宿主自建 schema 页仍由 host 侧
+      // settings.configure({ auto: false }) 关掉（见 src/settings.ts）。
+      ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+        name: 'plugins.bundle.config',
+        key: '@zzerx/dsh-plugin-notes',
         inject: () => ({ notes, scope }),
       }, SettingsSection))
 

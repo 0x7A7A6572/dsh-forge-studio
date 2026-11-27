@@ -66,7 +66,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     // 面板「后台模型」下拉的候选：dsh 已配置且可路由的模型目录（读取失败退化成空目录）。
     service.setModelCatalog(() => listModelGroups(ctx))
     installMemoryAgentBridgeWhenReady(ctx, service, settings)
-    // 本插件自带设置页面（settings.section），关掉宿主按 schema 自建页面的策略。
+    // 本插件自带配置 UI（client 侧 plugins.bundle.config），关掉宿主按 schema 自建页面的策略。
     configureMemorySettingsPage(ctx)
   } catch (error) {
     void domain.close()

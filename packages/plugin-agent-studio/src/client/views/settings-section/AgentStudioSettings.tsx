@@ -35,7 +35,6 @@ export function AgentStudioSettings({ studio }: AgentStudioSettingsProps): JSX.E
     <section className={styles.root} data-dsh-part="agent-studio-settings">
       <header className={styles.header}>
         <div>
-          <h2 className={styles.title}>智能体工坊</h2>
           <p className={styles.hint}>定义可复用的智能体与团队。会话里选中后，模型会自己判断何时派活。</p>
         </div>
         <div className={styles.headerActions}>

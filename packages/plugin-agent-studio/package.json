@@ -1,6 +1,6 @@
 {
   "name": "@zzerx/dsh-plugin-agent-studio",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "dsh 智能体工坊插件：自定义单 Agent / 团队 Agent，在会话内选择并启动，每个 Agent 可使用独立 preset 与模型，并可调用合适的 subagent。",
   "keywords": [
     "dsh",
@@ -34,12 +34,16 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "lib/client.js",
     "lib/types",
+    "locale/*.json",
+    "docs",
+    "assets",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
@@ -93,6 +97,7 @@
     "@deepseek-ai/dsh-client-ui-layout": "catalog:",
     "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
     "@deepseek-ai/dsh-client-ui-renderer": "catalog:",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "catalog:",
     "@deepseek-ai/dsh-client-ui-settings": "catalog:",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:",
     "@deepseek-ai/dsh-cordis-client-runner": "catalog:",
@@ -118,7 +123,9 @@
     },
     "client": {
       "platform": "web",
-      "inject": []
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   }
 }

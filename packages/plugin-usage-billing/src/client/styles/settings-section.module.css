@@ -51,23 +51,8 @@
   font-size: 12px;
 }
 
-/* ---------- 标题区 ---------- */
-.titleRow {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-.version {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- 说明区 ---------- */
+/* 标题与版本号由插件详情页头部绘制，分区里只留一句说明。 */
 .intro {
   margin: 0;
   font-size: 13px;

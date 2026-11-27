@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Notes",
+    "description": "Sticky-note board + Markdown editor: capture notes from conversations, turn todos into task lanes agents run; WebDAV backup and agent tools included. Defaults, entry toggles, and backup are configured below on this page.",
+    "detail": "docs/intro.md"
+  }
+}

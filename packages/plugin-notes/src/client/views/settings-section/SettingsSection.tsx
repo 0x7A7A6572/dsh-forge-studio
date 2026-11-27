@@ -1,7 +1,10 @@
 /**
- * dsh 设置 → **便签** 分区（slot: settings.section）。
+ * 便签配置分区 —— v0.6.2 起挂在**插件详情页**（slot: plugins.bundle.config，keyed
+ * 到 bundle 包名 @zzerx/dsh-plugin-notes），不再占用全局设置的一级分区。
  *
  * 注册见 src/client/index.ts：inject 面给 { notes, scope }，分区自己不再持 ctx。
+ * owner props（view/form，见 dsh-client-ui-plugin-manager 的 slot-contract）对
+ * bundle.config 只有 'page'，本组件自管表单与保存，不消费 owner 的 form。
  *
  * 基础分区：默认标题 / 打开方式 / 入口开关。**没有「默认工作区」**：M1-4 起任务必须
  * 自带工作区（见 types.ts 的 NoteLane.workspace）—— 兜底值只会让「没配好的任务」看起来
@@ -15,6 +18,7 @@
  *   备份当前）→ 调 notes/webdavRestore，成功后刷新便签统计（板子靠宿主推送同步）。
  */
 
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { NotesRemote } from '../../core/notes-remote.ts'
@@ -24,7 +28,6 @@ import { t } from '../../core/theme-tokens.ts'
 import { SettingsCard } from '../../components/SettingsCard.tsx'
 import { SettingsRow } from '../../components/SettingsRow.tsx'
 import { SettingsSwitchRow } from '../../components/SettingsSwitchRow.tsx'
-import { pluginVersion } from '../../../version.ts'
 import { useSettingsSection, type SettingsGroup } from './useSettingsSection.ts'
 import { NoteSelect } from '../../components/NoteSelect.tsx'
 
@@ -36,9 +39,9 @@ export interface NotesSettingsSectionInjected {
   readonly scope: ConfigForm<NotesConfig>
 }
 
-/** 分区组件完整 props：设置外壳 owner props + 插件注入面。 */
+/** 分区组件完整 props：插件详情页 owner props + 插件注入面。 */
 export type SettingsSectionProps =
-  PropsRuntime<'settings.section'> & InjectFace<NotesSettingsSectionInjected>
+  PropsRuntime<'plugins.bundle.config'> & InjectFace<NotesSettingsSectionInjected>
 
 /** 分组（顺序即 tab 顺序）。 */
 const SETTINGS_GROUPS: readonly { readonly id: SettingsGroup; readonly label: string }[] = [
@@ -109,12 +112,8 @@ export function SettingsSection(props: SettingsSectionProps): JSX.Element {
   } = useSettingsSection(props.notes, props.scope)
   return (
     <div style={sectionStyle}>
-      {/* 标题区：分区名 + 插件版本 + 一句说明 —— 与 memory / daily-log / usage-billing 的分区一致。 */}
+      {/* 说明区：详情页头部已画 bundle 名称 / 版本，这里只留一句介绍。 */}
       <div style={headerStyle}>
-        <div style={titleRowStyle}>
-          <h2 style={titleStyle}>便签</h2>
-          <span style={versionStyle} title="插件版本">v{pluginVersion()}</span>
-        </div>
         <p style={introStyle}>
           会话里随手记的便签板：记一笔、把待办挂成任务泳道、回头按列看进度。
           这里管默认标题、入口开关、打开方式与 WebDAV 备份；便签板本身从侧栏顶部那一行打开。
@@ -417,24 +416,6 @@ const headerStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 6,
   flex: 'none',
-}
-/** 标题行：分区名 + 版本号，基线对齐（与 memory / daily-log / usage-billing 同款）。 */
-const titleRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 8,
-}
-const titleStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 18,
-  fontWeight: 600,
-  color: t.labelPrimary,
-}
-const versionStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 400,
-  color: t.labelTertiary,
-  fontVariantNumeric: 'tabular-nums',
 }
 /** 说明：一句话交代这个分区管什么、本体在哪。 */
 const introStyle: React.CSSProperties = {

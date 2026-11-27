@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "工作报告",
+    "description": "把 Git 提交与本地 agent 对话，按模板整理成日报 / 周报 / 月报。正文由对话里的 AI 撰写，本详情页管数据源、报告历史与模板。",
+    "detail": "docs/intro.zh.md"
+  }
+}

@@ -76,7 +76,8 @@ export interface StudioStageState {
 const REFRESH_INTERVAL_MS = 1_000
 
 /** listRoster 兜底行 → 模型输入成员（status 合成 phase/running）。 */
-function membersFromRows(rows: readonly StudioMemberRow[]): readonly StudioRosterMember[] {
+function membersFromRows(rows: readonly StudioMemberRow[] | null | undefined): readonly StudioRosterMember[] {
+  if (!Array.isArray(rows)) return []
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -132,10 +133,12 @@ export function useStudioStage(props: StudioStageProps): StudioStageState {
   // 投影只有 name，用 name → profile 一对一映射补 model。
   const effectiveMembers = useMemo(() => {
     if (roster.projection !== 'ready') {
-      return binding.rosterRows !== null ? membersFromRows(binding.rosterRows) : []
+      return binding.rosterRows != null ? membersFromRows(binding.rosterRows) : []
     }
-    return roster.members.map((member) => {
-      const profile = binding.profiles.find((p) => p.name === member.name)
+    const members = Array.isArray(roster.members) ? roster.members : []
+    const profiles = binding.profiles ?? []
+    return members.map((member) => {
+      const profile = profiles.find((p) => p.name === member.name)
       return {
         ...member,
         ...(profile?.model !== undefined && profile.model !== null
@@ -320,7 +323,7 @@ export function useStudioStage(props: StudioStageProps): StudioStageState {
       )
   /** 成员名 → 头像（profile.id + 配色档）：roster 列表渲染用；投影只有 name，按 name 映射。 */
   const profileAvatars = useMemo<Readonly<Record<string, { readonly id: string; readonly color?: number }>>>(
-    () => Object.fromEntries(binding.profiles.map((profile) => [
+    () => Object.fromEntries((binding.profiles ?? []).map((profile) => [
       profile.name,
       { id: profile.id, ...(profile.avatarColor !== undefined ? { color: profile.avatarColor } : {}) },
     ])),

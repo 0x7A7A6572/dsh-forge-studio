@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "便签",
+    "description": "纸卡墙便签板 + Markdown 编辑器：会话里随手记一笔，待办挂成任务泳道交给 AI 执行；支持 WebDAV 备份与 agent 工具读写。默认标题、入口开关与备份在本详情页下方配置。",
+    "detail": "docs/intro.zh.md"
+  }
+}

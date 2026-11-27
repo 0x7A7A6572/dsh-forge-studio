@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type { agentStudioDomain } from './domain.ts'
-import { storageKey, validateMemberName, validateProfile, validateTeam } from './domain.ts'
+import { storageKey, validateMemberName, validateProfile, validateProfileFields, validateTeam, validateTeamFields } from './domain.ts'
 import {
   ensureAgentDirs,
   existsMd,
@@ -242,8 +242,10 @@ export class AgentStudioService extends TypertRemoteService {
 
   async saveProfile(input: { profile: AgentProfile }): Promise<AgentProfile> {
     this.reloadFromDisk()
-    const error = validateProfile(input.profile)
-    if (error !== undefined) throw new Error(error)
+    // 先校验除 id 之外的字段：新建草稿的 id 是空串（由 name 推导），
+    // 不能拿落盘记录的标准去卡草稿，否则「新增智能体」永远报 profile id 不能为空。
+    const fieldsError = validateProfileFields(input.profile)
+    if (fieldsError !== undefined) throw new Error(fieldsError)
     // id = 文件名（目录真源）；新建未给 id 时按 name 推导，撞名时顺延 -2/-3。
     const desired = input.profile.id.trim() === '' ? safeStem(input.profile.name) : safeStem(input.profile.id)
     let stem = desired
@@ -261,6 +263,8 @@ export class AgentStudioService extends TypertRemoteService {
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     }
+    const error = validateProfile(saved)
+    if (error !== undefined) throw new Error(error)
     // 改名（id 变化）时移除旧文件，避免留下重复定义。
     if (input.profile.id.trim() !== '' && input.profile.id !== stem) removeAgentFile(this.dir, input.profile.id)
     writeAgentFile(this.dir, saved)
@@ -284,8 +288,9 @@ export class AgentStudioService extends TypertRemoteService {
 
   async saveTeam(input: { team: TeamProfile }): Promise<TeamProfile> {
     this.reloadFromDisk()
-    const error = validateTeam(input.team)
-    if (error !== undefined) throw new Error(error)
+    // 同 saveProfile：新建团队的 id 为空，先只校验除 id 之外的字段。
+    const fieldsError = validateTeamFields(input.team)
+    if (fieldsError !== undefined) throw new Error(fieldsError)
     for (const ref of input.team.members) {
       if (!this.profileCache.has(ref.profileId)) throw new Error(`团队引用的智能体不存在：${ref.profileId}`)
     }
@@ -304,6 +309,8 @@ export class AgentStudioService extends TypertRemoteService {
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     }
+    const error = validateTeam(saved)
+    if (error !== undefined) throw new Error(error)
     if (input.team.id.trim() !== '' && input.team.id !== stem) removeTeamFile(this.dir, input.team.id)
     writeTeamFile(this.dir, saved)
     this.reloadFromDisk()

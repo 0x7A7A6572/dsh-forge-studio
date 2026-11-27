@@ -2,14 +2,14 @@
  * @zzerx/dsh-plugin-agent-studio/client —— client 入口（browser bundle）。
  *
  * 1. 挂载 agentStudio 远程命名空间；
- * 2. 设置面板注册「智能体工坊」分区；
+ * 2. 插件详情页注册「智能体工坊」配置分区（plugins.bundle.config）；
  * 3. 输入框左侧注册一个智能体 / 团队选择 chip；
  * 4. 会话头注册「智能体团队」按钮，正文落在右侧栏；宿主没有右侧栏时降级为会话 View 页签。
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 右侧栏服务与 sidebar.right.pane.tab 的 SlotMap 增广来自本地 ambient 声明
 // （src/client/types/sidebar-right.d.ts），不依赖 sidebar-right 包，避免构建机缺包。
@@ -67,11 +67,12 @@ export function apply(ctx: Context): void {
         },
       }
 
-      inner.slots.inject('settings.section', () => inner.slots.register({
-        name: 'settings.section',
-        id: 'agent-studio',
-        order: 30,
-        label: '智能体工坊',
+      // 插件详情页（侧栏「插件」→ 智能体工坊）的配置分区：keyed 槽，key = bundle 包名。
+      // 渲染在详情页描述之下、rows 之上；宿主自建 schema 页仍由 host 侧
+      // settings.configure({ auto: false }) 关掉。
+      inner.slots.inject('plugins.bundle.config', () => inner.slots.register({
+        name: 'plugins.bundle.config',
+        key: '@zzerx/dsh-plugin-agent-studio',
         inject: () => ({ studio }),
       }, AgentStudioSettings))
 

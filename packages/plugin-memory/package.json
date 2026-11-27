@@ -1,7 +1,7 @@
 {
   "name": "@zzerx/dsh-plugin-memory",
-  "version": "0.4.5",
-  "description": "dsh 记忆与进化插件：跨会话记住你的偏好与项目习惯（全局 / 项目双作用域），自动注入、自动整理，设置面板一级「记忆」分区可视化管理。",
+  "version": "0.4.6",
+  "description": "dsh 记忆与进化插件：跨会话记住你的偏好与项目习惯（全局 / 项目双作用域），自动注入、自动整理，插件详情页可视化管理。",
   "keywords": [
     "dsh",
     "deepseek-harness",
@@ -34,12 +34,17 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "lib/client.js",
     "lib/types",
+    "locale/*.json",
+    "docs",
+    "assets",
+    "screenshots.json",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
@@ -71,6 +76,7 @@
     "@deepseek-ai/dsh-client-store": "catalog:",
     "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
     "@deepseek-ai/dsh-client-ui-renderer": "catalog:",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "catalog:",
     "@deepseek-ai/dsh-client-ui-settings": "catalog:",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:",
     "@deepseek-ai/dsh-cordis-client-runner": "catalog:",
@@ -98,7 +104,9 @@
     },
     "client": {
       "platform": "web",
-      "inject": []
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   }
 }

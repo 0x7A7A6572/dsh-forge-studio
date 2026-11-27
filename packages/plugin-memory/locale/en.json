@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Memory",
+    "description": "Remembers your preferences, identity, and project decisions across sessions; the more you talk, the better it knows you. Memory stays local. Auto-extraction, background model, dual scopes, entities, and relations are configured below on this page.",
+    "detail": "docs/intro.md"
+  }
+}

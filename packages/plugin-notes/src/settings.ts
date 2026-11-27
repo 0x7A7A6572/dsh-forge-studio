@@ -94,7 +94,8 @@ export function notesConfigOf(config: Config): NotesConfig {
 }
 
 /**
- * 本插件自带设置页面（settings.section），据此关掉宿主按 schema 自建页面的策略：
+ * 插件配置 UI 挂在插件详情页（client 侧 plugins.bundle.config 槽，见
+ * src/client/index.ts），据此关掉宿主按 schema 自建页面的策略：
  * 可选增强 —— settings 服务缺席（纯 UI 宿主）时本插件照常工作。
  */
 export function configureNotesSettingsPage(ctx: Context): void {

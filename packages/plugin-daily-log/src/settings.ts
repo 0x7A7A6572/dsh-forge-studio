@@ -132,7 +132,8 @@ export function installDailyLogSettings(ctx: Context, config: Config): DailyLogS
 }
 
 /**
- * 本插件自带设置页面（settings.section），据此关掉宿主按 schema 自建页面的策略：
+ * 本插件自带配置 UI（client 侧 plugins.bundle.config，见 src/client/index.ts），
+ * 据此关掉宿主按 schema 自建页面的策略：
  * 可选增强 —— settings 服务缺席（纯 UI 宿主）时本插件照常工作。
  */
 export function configureDailyLogSettingsPage(ctx: Context): void {

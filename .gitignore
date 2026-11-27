@@ -6,6 +6,8 @@ packages/*/node_modules/
 .research/
 *.log
 docs/
+# 插件自带的完整文档（随 npm 包发布）不算仓库根 docs，予以放行。
+!packages/*/docs/
 **/PLAN.md
 
 .superpowers/

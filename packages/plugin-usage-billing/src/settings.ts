@@ -144,7 +144,7 @@ export function installUsageBillingSettings(ctx: Context, config: Config): Usage
   return access
 }
 
-/** 关掉宿主按 schema 自建设置页：本插件自带 settings.section。 */
+/** 关掉宿主按 schema 自建设置页：本插件自带配置 UI（client 侧 plugins.bundle.config，见 src/client/index.ts）。 */
 export function configureUsageBillingSettingsPage(ctx: Context): void {
   ctx.inject(['settings'], (settingsCtx) => {
     settingsCtx.effect(() => settingsCtx.settings.configure({ auto: false }, ctx.fiber))

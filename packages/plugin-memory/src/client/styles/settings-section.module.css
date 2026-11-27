@@ -27,26 +27,7 @@
   font-family: inherit;
 }
 
-[data-dsh-memory-ui] .titleRow {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-[data-dsh-memory-ui] .title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-/* 版本号：贴着标题但不抢标题（基线对齐 + 弱化色 + 等宽数字）。 */
-[data-dsh-memory-ui] .version {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
+/* 说明引言（分区标题与版本号由插件详情页头部绘制，这里不再重复）。 */
 [data-dsh-memory-ui] .intro {
   margin: 0;
   font-size: 13px;

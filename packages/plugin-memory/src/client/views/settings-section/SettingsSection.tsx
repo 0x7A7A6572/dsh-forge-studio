@@ -16,7 +16,6 @@ import { Button, IconBranchOutlineRegular, IconArchiveOutlineRegular, IconCheckl
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ChevronDown } from 'lucide-react'
 import type { SettingsSectionProps } from '../../core/memory-section-types.ts'
-import { pluginVersion } from '../../../version.ts'
 import { IMPORT_PROMPT_TEXT, MEMORY_CONFIG_BASE, MEMORY_ENTITY_KIND_LABELS, MEMORY_KIND_LABELS, importanceLabel } from '../../../types.ts'
 import { ScaleSlider } from '../../components/ScaleSlider.tsx'
 import { FeedbackToast } from '../../components/FeedbackToast.tsx'
@@ -371,10 +370,6 @@ export function SettingsSection(props: SettingsSectionProps): JSX.Element {
   return (
     <div data-dsh-memory-ui="">
       <FeedbackToast feedback={feedback} onDone={dismissFeedback} />
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>记忆</h2>
-        <span className={styles.version} title="插件版本">v{pluginVersion()}</span>
-      </div>
       <p className={styles.intro}>
         记住你的偏好和习惯，对话越多，它就越懂你。记忆内容本地保存，仅你本人可见。
       </p>
