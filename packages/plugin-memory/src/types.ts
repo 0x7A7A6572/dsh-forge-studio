@@ -54,7 +54,15 @@ export interface MemoryRecord {
   /** 来源：'agent'（模型工具写入）/ 'user'（面板手工写入）/ 'capture'（自动提炼）/ 'import'。 */
   readonly source: string
   readonly sessionId?: string
+  /**
+   * 回收站：非空 = 已删除（软删），到保留期后由宿主自动清理。
+   * 检索 / 注入 / 列表 / 整理全部跳过这一条；恢复 = 清掉这个标记。
+   */
+  readonly deletedAt?: number
 }
+
+/** 回收站保留期（天）：超过后加载时自动清空。 */
+export const MEMORY_DELETED_RETENTION_DAYS = 30
 
 /** 标题相同且同作用域时自动合并。 */
 export interface MemorySaveInput {

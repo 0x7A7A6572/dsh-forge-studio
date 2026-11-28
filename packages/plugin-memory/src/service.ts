@@ -11,7 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type { memoryDomain } from './domain.ts'
 import { edgeKey } from './storage-key.ts'
-import { MEMORY_KINDS, MEMORY_KIND_LABELS, MEMORY_SYMMETRIC_RELATIONS } from './types.ts'
+import { MEMORY_DELETED_RETENTION_DAYS, MEMORY_KINDS, MEMORY_KIND_LABELS, MEMORY_SYMMETRIC_RELATIONS } from './types.ts'
 import type { MemorySettingsAccess } from './settings.ts'
 import type {
   MemoryAuditEntry, MemoryAuditInput, MemoryAuditQuery, MemoryConfig, MemoryEdge,
@@ -25,6 +25,7 @@ import type {
 import { validateMemoryBundle } from './bundle.ts'
 import { MEMORY_BUNDLE_SCHEMA, MEMORY_BUNDLE_VERSION } from './types.ts'
 import type { MemoryBundle, MemoryBundleImportInput, MemoryBundleImportResult } from './types.ts'
+import { rankMemories, recencyFactor } from './search.ts'
 
 export const MEMORY_RAW_LIMIT = 200
 export const MEMORY_AUDIT_LIMIT = 500
@@ -425,10 +426,26 @@ export class MemoryService extends TypertRemoteService {
     this.auditRows = config.domain.table('audits')
     this.entities = config.domain.table('entities')
     this.edges = config.domain.table('edges')
+    // 启动时清一次回收站：超过保留期的软删记录真正删除。
+    this.purgeExpiredDeleted()
   }
 
   private collect(): MemoryRecord[] {
+    // 活跃记录 = 未进回收站。检索 / 注入 / 列表 / 整理 / 关联统计全部只看这一侧。
     return Array.from(this.memories.entries(), ([, record]) => record)
+      .filter((record) => record.deletedAt === undefined)
+  }
+
+  /** 全量记录（含回收站）：回收站列表与全库备份用。 */
+  private collectAll(): MemoryRecord[] {
+    return Array.from(this.memories.entries(), ([, record]) => record)
+  }
+
+  /** 清空回收站里超过保留期的记录（启动时调用一次）。 */
+  private purgeExpiredDeleted(): void {
+    const deadline = Date.now() - MEMORY_DELETED_RETENTION_DAYS * 86_400_000
+    const expired = this.collectAll().filter((record) => record.deletedAt !== undefined && record.deletedAt < deadline)
+    for (const record of expired) void this.memories.delete(record.id)
   }
 
   private collectRaw(): MemoryRawDocument[] {
@@ -493,7 +510,7 @@ export class MemoryService extends TypertRemoteService {
   }
 
   async list(query: MemoryQuery): Promise<MemoryRecord[]> {
-    const keyword = query.keyword?.trim().toLowerCase()
+    const keyword = query.keyword?.trim() ?? ''
     const pathKey = query.projectPath !== undefined ? normalizeProjectKey(query.projectPath) : undefined
     const out = this.collect().filter((record) => {
       if (query.includeArchived !== true && record.archived) return false
@@ -503,15 +520,44 @@ export class MemoryService extends TypertRemoteService {
         if (record.scope !== 'project') return false
         if (normalizeProjectKey(record.projectPath) !== pathKey) return false
       }
-      if (keyword !== undefined && keyword !== '') {
-        const hay = (record.title + '\n' + record.summary + '\n' + record.content
-          + '\n' + record.aliases.join(' ') + '\n' + record.tags.join(' ')).toLowerCase()
-        if (!hay.includes(keyword)) return false
+      return true
+    })
+    if (keyword !== '') {
+      // 有关键词：相关度检索（字段加权 + 时间衰减 + 重要性综合排序），
+      // 只保留有命中的条目；子串 includes 的整串匹配已废弃（中文搜不到的主因）。
+      const ranked = rankMemories(out, keyword)
+      const limited = query.limit !== undefined && query.limit > 0 ? ranked.slice(0, query.limit) : ranked
+      return limited.map((entry) => entry.record)
+    }
+    // 无关键词：列表语义，按重要性 + 时间排（保留全部）。
+    out.sort(compareMemories)
+    return query.limit !== undefined && query.limit > 0 ? out.slice(0, query.limit) : out
+  }
+
+  /**
+   * 检索台专用：与 list 同一套打分，但把「相关度 / 综合分」一并带回，
+   * 供面板检索台可视化「为什么命中、排第几」。无查询时返回空数组。
+   */
+  searchRanked(input: { query: string; scope?: MemoryScope; projectPath?: string; limit?: number }): Array<{
+    record: MemoryRecord
+    relevance: number
+    rank: number
+  }> {
+    const keyword = input.query.trim()
+    if (keyword === '') return []
+    const pathKey = input.projectPath !== undefined ? normalizeProjectKey(input.projectPath) : undefined
+    const out = this.collect().filter((record) => {
+      if (record.archived) return false
+      if (input.scope !== undefined && record.scope !== input.scope) return false
+      if (pathKey !== undefined) {
+        if (record.scope !== 'project') return false
+        if (normalizeProjectKey(record.projectPath) !== pathKey) return false
       }
       return true
     })
-    out.sort(compareMemories)
-    return query.limit !== undefined && query.limit > 0 ? out.slice(0, query.limit) : out
+    const ranked = rankMemories(out, keyword)
+    const limited = input.limit !== undefined && input.limit > 0 ? ranked.slice(0, input.limit) : ranked
+    return limited.map((entry) => ({ record: entry.record, relevance: entry.relevance, rank: entry.rank }))
   }
 
   async getConfig(): Promise<MemoryConfig> {
@@ -689,7 +735,16 @@ export class MemoryService extends TypertRemoteService {
       return normalizeProjectKey(record.projectPath) === cwdKey
     })
     const eligible = scoped.filter((record) => record.pinned || record.importance >= options.threshold)
-    eligible.sort(compareMemories)
+    // 注入排序接入时间衰减：重要性相同/相近时，新鲜者靠前；偏好/身份类几乎不衰减。
+    // 衰减只影响排序，不做剔除（门槛仍由 importance 决定）。
+    const now = Date.now()
+    eligible.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      const wa = a.importance * recencyFactor(a.kind, a.updatedAt, now)
+      const wb = b.importance * recencyFactor(b.kind, b.updatedAt, now)
+      if (Math.abs(wa - wb) > 1e-9) return wb - wa
+      return b.updatedAt - a.updatedAt
+    })
     return eligible.slice(0, Math.max(1, options.maxItems))
   }
 
@@ -1455,7 +1510,38 @@ export class MemoryService extends TypertRemoteService {
     return this.updateMemory(id, { archived })
   }
 
+  /**
+   * 删除 = 进回收站（软删）：打 deletedAt 标记，检索/注入/列表立即不可见；
+   * 恢复走 restoreMemory，保留期后由 purgeExpiredDeleted 真正清理。
+   * 关联边保留：恢复后连线仍在；回收站列表与边统计都按活跃侧过滤，不受影响。
+   */
   async removeMemory(id: MemoryId): Promise<boolean> {
+    const current = await this.memories.get(id)
+    if (current === undefined || current.deletedAt !== undefined) return false
+    await this.memories.put(id, { ...current, deletedAt: Date.now() })
+    return true
+  }
+
+  /** 回收站列表（含保留期剩余天数需要的信息），按删除时间倒序。 */
+  deletedRecords(): MemoryRecord[] {
+    return this.collectAll()
+      .filter((record) => record.deletedAt !== undefined)
+      .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+  }
+
+  /** 从回收站恢复：清掉 deletedAt，回到活跃侧。 */
+  async restoreMemory(id: MemoryId): Promise<MemoryRecord | undefined> {
+    const current = await this.memories.get(id)
+    if (current === undefined || current.deletedAt === undefined) return undefined
+    const restored: MemoryRecord = { ...current }
+    delete (restored as { deletedAt?: number }).deletedAt
+    await this.memories.put(id, restored)
+    await this.syncAutoEdges()
+    return restored
+  }
+
+  /** 彻底删除（回收站里点「彻底删除」时用）：物理删 + 清关联边。 */
+  async purgeMemory(id: MemoryId): Promise<boolean> {
     const current = await this.memories.get(id)
     if (current === undefined) return false
     await this.memories.delete(id)
@@ -1499,24 +1585,24 @@ export class MemoryService extends TypertRemoteService {
     }
   }
 
-  /** 全库快照：含归档记忆、实体与边，不分页不筛选。 */
+  /** 全库快照：含归档与回收站里的记忆、实体与边，不分页不筛选（备份不丢数据）。 */
   async exportBundle(): Promise<MemoryBundle> {
     return {
       schema: MEMORY_BUNDLE_SCHEMA,
       version: MEMORY_BUNDLE_VERSION,
       exportedAt: Date.now(),
-      records: this.collect(),
+      records: this.collectAll(),
       entities: Array.from(this.entities.entries(), ([, entity]) => entity),
       edges: Array.from(this.edges.entries(), ([, edge]) => edge),
     }
   }
 
-  /** replace 不动原文留档：备份载荷里没有它，删了就是丢数据。 */
+  /** replace 不动原文留档：备份载荷里没有它，删了就是丢数据。replace 连回收站一起清（整库替换）。 */
   async importBundle(input: MemoryBundleImportInput): Promise<MemoryBundleImportResult> {
     const payload = validateMemoryBundle(input.bundle)
     let removed = 0
     if (input.mode === 'replace') {
-      for (const record of this.collect()) {
+      for (const record of this.collectAll()) {
         await this.memories.delete(record.id)
         removed += 1
       }
@@ -1618,8 +1704,12 @@ function markRemoteMethods(prototype: object, methods: readonly string[]): void 
 
 markRemoteMethods(MemoryService.prototype, [
   'list',
+  'searchRanked',
   'getConfig',
   'setConfig',
+  'deletedRecords',
+  'restoreMemory',
+  'purgeMemory',
   'models',
   'getConflicts',
   'stats',

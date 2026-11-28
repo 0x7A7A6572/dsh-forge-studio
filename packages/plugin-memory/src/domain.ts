@@ -37,6 +37,8 @@ export const memoryRecordSchema = z.object({
   updatedAt: z.number(),
   source: z.string().default('agent'),
   sessionId: z.string().optional(),
+  /** 回收站：软删时间戳；缺省 = 活跃记录。 */
+  deletedAt: z.number().optional(),
 }) as unknown as ZodType<MemoryRecord>
 
 /**
