@@ -206,6 +206,28 @@ export function overlapScores(
   }
 }
 
+/** 升级为全局时，项目级旧副本的自动归档阈值（标题或正文任一高度重合即认定同一条事实）。 */
+export const MEMORY_UPGRADE_ARCHIVE_TITLE = 0.8
+export const MEMORY_UPGRADE_ARCHIVE_CONTENT = 0.85
+
+/**
+ * 跨作用域去重判定：新条目是全局、旧条目是同一条项目级事实（高度重合）→ 归档旧者。
+ *
+ * 为什么只单向：项目级条目是全局的「局部特化」，两级可合法共存；但「先记在项目里、
+ * 后来升成全局」的旧副本是纯重复（候选检索原先只在同作用域找，判重看不到它）。
+ * 归档而非删除：面板可见、可一键恢复。
+ */
+export function shouldArchiveUpgradedCopy(
+  incoming: MemoryOverlapText & { readonly scope: string },
+  other: MemoryOverlapText & { readonly scope: string; readonly archived: boolean },
+): boolean {
+  if (incoming.scope !== 'global') return false
+  if (other.scope !== 'project') return false
+  if (other.archived) return false
+  const { titleScore, contentScore } = overlapScores(other, incoming)
+  return titleScore >= MEMORY_UPGRADE_ARCHIVE_TITLE || contentScore >= MEMORY_UPGRADE_ARCHIVE_CONTENT
+}
+
 export function compareMemories(a: MemoryRecord, b: MemoryRecord): number {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
   if (a.importance !== b.importance) return b.importance - a.importance
@@ -393,6 +415,8 @@ export interface MemorySaveOutcome {
   readonly skipped?: boolean
   readonly judged?: { readonly decision: MemoryJudgeDecision; readonly targetId?: MemoryId; readonly reason?: string }
   readonly suspect?: MemorySuspect
+  /** 升级为全局时被自动归档的项目级旧副本（面板可见、可恢复）。 */
+  readonly archivedDuplicates?: readonly MemorySuspect[]
 }
 
 export interface MemoryServiceConfig {
@@ -1270,6 +1294,23 @@ export class MemoryService extends TypertRemoteService {
     }
   }
 
+  /**
+   * 升级为全局后，把高度重合的项目级旧副本归档（可恢复）。
+   * 判重候选原先只在同作用域里找，所以「先项目、后全局」会留下永久重复。
+   */
+  private async archiveUpgradedCopies(record: MemoryRecord): Promise<MemorySuspect[]> {
+    if (record.scope !== 'global') return []
+    const archived: MemorySuspect[] = []
+    for (const other of this.collect()) {
+      if (other.id === record.id) continue
+      if (!shouldArchiveUpgradedCopy(record, other)) continue
+      await this.memories.put(other.id, { ...other, archived: true, updatedAt: Date.now() })
+      const { titleScore, contentScore } = overlapScores(other, record)
+      archived.push({ id: other.id, title: other.title, score: Math.max(titleScore, contentScore) })
+    }
+    return archived
+  }
+
   /** 同一作用域内按 Dice 找最像的一条；忽略 kind。 */
   private findOverlap(
     incoming: { title: string; content: string },
@@ -1452,6 +1493,8 @@ export class MemoryService extends TypertRemoteService {
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     }
     await this.memories.put(record.id, record)
+    // 跨作用域去重：先项目、后全局的旧副本在这里自动归档（可恢复）。
+    const archivedDuplicates = await this.archiveUpgradedCopies(record)
     // 先挂显式实体再重算自动边，共现边才算得上这条。
     await this.attachEntities(record, input.entities)
     await this.syncAutoEdges()
@@ -1461,6 +1504,7 @@ export class MemoryService extends TypertRemoteService {
       created: true,
       ...(judged !== undefined ? { judged } : {}),
       ...(suspect !== undefined ? { suspect } : {}),
+      ...(archivedDuplicates.length > 0 ? { archivedDuplicates } : {}),
     }
   }
 
