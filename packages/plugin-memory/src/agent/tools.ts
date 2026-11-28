@@ -105,14 +105,19 @@ export interface MemoryToolEntity {
   updatedAt: string
 }
 
-function render(records: readonly MemoryToolRecord[], emptyHint: string): string {
+/**
+ * 记忆条目 → 文本行（memory_search / memory_list 共用）。
+ * 每行必须带完整 id：memory_update / memory_delete 都要用 id 定位，
+ * 不渲染出来调用方就只能去翻存储文件（历史 bug）。
+ */
+export function renderMemoryRecords(records: readonly MemoryToolRecord[], emptyHint: string): string {
   if (records.length === 0) return emptyHint
   return records.map((record) => {
     const where = record.scope === 'global' ? '全局' : '项目:' + projectLabelOf(record.projectPath)
     const flag = record.archived ? ' [已归档]' : ''
     const alias = record.aliases.length > 0 ? '（别名：' + record.aliases.join(' / ') + '）' : ''
     return '- [' + MEMORY_KIND_LABELS[record.kind] + ' | ' + where + ' | ' + importanceLabel(record.importance) + flag + '] '
-      + record.title + alias + '：' + record.content.replace(/\n/g, '\n  ')
+      + record.title + alias + '（id: ' + record.id + '）：' + record.content.replace(/\n/g, '\n  ')
   }).join('\n')
 }
 
@@ -259,6 +264,7 @@ export function renderSaveResult(v: {
   readonly judge_reason?: string
   readonly suspect_title?: string
   readonly suspect_score?: number
+  readonly archived_duplicates?: string
 }): string {
   const title = String(v.saved.title)
   const lines: string[] = []
@@ -272,6 +278,10 @@ export function renderSaveResult(v: {
     lines.push('记忆已合并更新：' + title)
   }
   if (v.judge_reason !== undefined && v.judge_reason !== '') lines.push('判定理由：' + v.judge_reason)
+  if (v.archived_duplicates !== undefined && v.archived_duplicates !== '') {
+    lines.push('已自动归档项目级旧副本：' + v.archived_duplicates
+      + '（同一条事实升级为全局；归档可在记忆面板恢复）。')
+  }
   if (v.suspect_title !== undefined) {
     const score = typeof v.suspect_score === 'number' ? v.suspect_score.toFixed(2) : '?'
     lines.push(SUSPECT_HINT_PREFIX + '已有『' + v.suspect_title + '』（相似度 ' + score + '）像是同一件事，但没有自动合并。'
@@ -365,6 +375,7 @@ function mountMemoryTools(ctx: Context, options: InstallMemoryToolsOptions): voi
           judge_reason: { type: 'string' },
           suspect_title: { type: 'string' },
           suspect_score: { type: 'number' },
+          archived_duplicates: { type: 'string' },
         },
       },
       render: (_args, value) => {
@@ -376,6 +387,7 @@ function mountMemoryTools(ctx: Context, options: InstallMemoryToolsOptions): voi
           judge_reason?: string
           suspect_title?: string
           suspect_score?: number
+          archived_duplicates?: string
         }
         const title = String(v.saved.title)
         const lines: string[] = []
@@ -427,6 +439,9 @@ function mountMemoryTools(ctx: Context, options: InstallMemoryToolsOptions): voi
         ...(outcome.suspect !== undefined
           ? { suspect_title: outcome.suspect.title, suspect_score: Math.round(outcome.suspect.score * 100) / 100 }
           : {}),
+        ...(outcome.archivedDuplicates !== undefined && outcome.archivedDuplicates.length > 0
+          ? { archived_duplicates: outcome.archivedDuplicates.map((item) => item.title).join('、') }
+          : {}),
       }
     },
   }))
@@ -455,7 +470,7 @@ function mountMemoryTools(ctx: Context, options: InstallMemoryToolsOptions): voi
       },
       render: (_args, value) => {
         const v = value as { records: MemoryToolRecord[]; count: number }
-        return [{ type: 'text', text: v.count === 0 ? '（没有匹配的记忆）' : render(v.records, '') }]
+        return [{ type: 'text', text: v.count === 0 ? '（没有匹配的记忆）' : renderMemoryRecords(v.records, '') }]
       },
     },
     async execute(args, exec) {
@@ -498,7 +513,7 @@ function mountMemoryTools(ctx: Context, options: InstallMemoryToolsOptions): voi
       },
       render: (_args, value) => {
         const v = value as { records: MemoryToolRecord[]; count: number }
-        return [{ type: 'text', text: v.count === 0 ? '（暂无记忆）' : render(v.records, '') }]
+        return [{ type: 'text', text: v.count === 0 ? '（暂无记忆）' : renderMemoryRecords(v.records, '') }]
       },
     },
     async execute(args, exec) {
