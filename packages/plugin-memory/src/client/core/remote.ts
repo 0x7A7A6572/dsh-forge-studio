@@ -120,6 +120,9 @@ export const memoryRemoteContribution: TypertRemoteContribution = {
   package: MEMORY_REMOTE_PACKAGE,
   descriptors: [
     descriptor('list', [{ name: 'query', wire: 'query', source: 'json', codec: loose<MemoryQuery>('MemoryQuery') }]),
+    descriptor('searchRanked', [
+      { name: 'input', wire: 'input', source: 'json', codec: loose<{ query: string; scope?: MemoryScope; projectPath?: string; limit?: number }>('MemorySearchRankedInput') },
+    ]),
     descriptor('getConfig', []),
     descriptor('setConfig', [{ name: 'patch', wire: 'patch', source: 'json', codec: loose<Partial<MemoryConfig>>('MemoryConfigPatch') }]),
     descriptor('models', []),
@@ -138,6 +141,9 @@ export const memoryRemoteContribution: TypertRemoteContribution = {
       { name: 'archived', wire: 'archived', source: 'json', codec: booleanCodec },
     ]),
     descriptor('removeMemory', idParam),
+    descriptor('deletedRecords', []),
+    descriptor('restoreMemory', idParam),
+    descriptor('purgeMemory', idParam),
     descriptor('reset', scopeTargetParams),
     descriptor('importText', [{ name: 'input', wire: 'input', source: 'json', codec: loose<MemoryImportInput>('MemoryImportInput') }]),
     descriptor('importBundle', [{ name: 'input', wire: 'input', source: 'json', codec: loose<MemoryBundleImportInput>('MemoryBundleImportInput') }]),
@@ -166,6 +172,7 @@ export const memoryRemoteContribution: TypertRemoteContribution = {
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteMap {
     'memory/list': (query: MemoryQuery) => Promise<RemoteResult<readonly MemoryRecord[]>>
+    'memory/searchRanked': (input: { query: string; scope?: MemoryScope; projectPath?: string; limit?: number }) => Promise<RemoteResult<readonly { record: MemoryRecord; relevance: number; rank: number }[]>>
     'memory/getConfig': () => Promise<RemoteResult<MemoryConfig>>
     'memory/setConfig': (patch: Partial<MemoryConfig>) => Promise<RemoteResult<MemoryConfig>>
     'memory/models': () => Promise<RemoteResult<readonly MemoryModelGroup[]>>
@@ -178,6 +185,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'memory/updateMemory': (id: MemoryId, patch: MemoryPatch) => Promise<RemoteResult<MemoryRecord | undefined>>
     'memory/setArchived': (id: MemoryId, archived: boolean) => Promise<RemoteResult<MemoryRecord | undefined>>
     'memory/removeMemory': (id: MemoryId) => Promise<RemoteResult<boolean>>
+    'memory/deletedRecords': () => Promise<RemoteResult<readonly MemoryRecord[]>>
+    'memory/restoreMemory': (id: MemoryId) => Promise<RemoteResult<MemoryRecord | undefined>>
+    'memory/purgeMemory': (id: MemoryId) => Promise<RemoteResult<boolean>>
     'memory/reset': (scope: MemoryScope, projectPath?: string) => Promise<RemoteResult<number>>
     'memory/importText': (input: MemoryImportInput) => Promise<RemoteResult<MemoryImportResult>>
     'memory/importBundle': (input: MemoryBundleImportInput) => Promise<RemoteResult<MemoryBundleImportResult>>
@@ -205,6 +215,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 /** 供 UI 使用的窄接口。 */
 export interface MemoryRemote {
   list(query: MemoryQuery): Promise<RemoteResult<readonly MemoryRecord[]>>
+  /** 检索台：带相关度/综合分的排序结果（无查询返回空数组）。 */
+  searchRanked(input: { query: string; scope?: MemoryScope; projectPath?: string; limit?: number }): Promise<RemoteResult<readonly { record: MemoryRecord; relevance: number; rank: number }[]>>
   getConfig(): Promise<RemoteResult<MemoryConfig>>
   setConfig(patch: Partial<MemoryConfig>): Promise<RemoteResult<MemoryConfig>>
   /** 后台模型目录（面板「后台模型」下拉的候选，按 provider 分组；空数组 = 列不出，只留默认项）。 */
@@ -220,6 +232,12 @@ export interface MemoryRemote {
   updateMemory(id: MemoryId, patch: MemoryPatch): Promise<RemoteResult<MemoryRecord | undefined>>
   setArchived(id: MemoryId, archived: boolean): Promise<RemoteResult<MemoryRecord | undefined>>
   removeMemory(id: MemoryId): Promise<RemoteResult<boolean>>
+  /** 回收站列表（软删记录，按删除时间倒序）。 */
+  deletedRecords(): Promise<RemoteResult<readonly MemoryRecord[]>>
+  /** 从回收站恢复。 */
+  restoreMemory(id: MemoryId): Promise<RemoteResult<MemoryRecord | undefined>>
+  /** 彻底删除（物理删 + 清边）。 */
+  purgeMemory(id: MemoryId): Promise<RemoteResult<boolean>>
   reset(scope: MemoryScope, projectPath?: string): Promise<RemoteResult<number>>
   importText(input: MemoryImportInput): Promise<RemoteResult<MemoryImportResult>>
   /** 从备份文件导入（merge 按 id 合并 / replace 先清空）。 */

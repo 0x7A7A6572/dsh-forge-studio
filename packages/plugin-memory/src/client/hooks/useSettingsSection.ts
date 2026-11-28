@@ -3,7 +3,7 @@ import { errText, memoryLinkCounts, entityMentionCounts, SCOPE_LABELS } from '..
 import { IMPORT_PROMPT_TEXT } from '../../types.ts'
 import type { Feedback, FeedbackTone, GraphLocateTarget, MemoryTab } from '../core/memory-section-types.ts'
 import { graphNodeId } from '../core/graph-option.ts'
-import type { MemoryAuditEntry, MemoryConfig, MemoryConflict, MemoryEdge, MemoryEntity, MemoryModelGroup, MemoryProjectSummary, MemoryRawDocument, MemoryRawId, MemoryRecord, MemoryScope, MemoryStats } from '../../types.ts'
+import type { MemoryAuditEntry, MemoryConfig, MemoryConflict, MemoryEdge, MemoryEntity, MemoryId, MemoryModelGroup, MemoryProjectSummary, MemoryRawDocument, MemoryRawId, MemoryRecord, MemoryScope, MemoryStats } from '../../types.ts'
 import type { MemoryRemote } from '../core/remote.ts'
 import { bundleFileName, downloadText, peekBundle, readTextFile } from '../core/bundle-file.ts'
 import type { BundlePeek } from '../core/bundle-file.ts'
@@ -48,6 +48,9 @@ export function useSettingsSection(memory: MemoryRemote) {
   const [bundleMode, setBundleMode] = useState<'merge' | 'replace'>('merge')
   /** 反馈只有一条：新的顶掉旧的，视图把它画成 Toast。 */
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  /** 回收站：弹窗开关 + 软删记录列表（按删除时间倒序）。 */
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashRecords, setTrashRecords] = useState<readonly MemoryRecord[]>([])
   const feedbackSeq = useRef(0)
 
   const showFeedback = useCallback((tone: FeedbackTone, text: string) => {
@@ -425,6 +428,39 @@ export function useSettingsSection(memory: MemoryRemote) {
     else if (id === 'graph') openGraph()
     else if (id === 'import') openModal(setImportOpen)
     else if (id === 'reset') openModal(setResetOpen)
+    else if (id === 'trash') void openTrash()
+  }
+
+  // ── 回收站 ──────────────────────────────────────────────────────────
+
+  /** 打开回收站并拉取软删列表。 */
+  async function openTrash(): Promise<void> {
+    setTrashOpen(true)
+    await run(async () => {
+      const result = await memory.deletedRecords()
+      if (!result.ok) throw new Error(errText(result.error))
+      setTrashRecords(result.value)
+    })
+  }
+
+  /** 恢复一条软删记忆，并从回收站列表移除 + 刷新当前页签。 */
+  async function restoreFromTrash(id: MemoryId): Promise<void> {
+    await run(async () => {
+      const result = await memory.restoreMemory(id)
+      if (!result.ok) throw new Error(errText(result.error))
+      setTrashRecords((prev) => prev.filter((record) => record.id !== id))
+      await refreshRecords()
+      setNotice('已恢复：' + (result.value?.title ?? id))
+    })
+  }
+
+  /** 彻底删除一条（物理删，不可恢复）。 */
+  async function purgeFromTrash(id: MemoryId): Promise<void> {
+    await run(async () => {
+      const result = await memory.purgeMemory(id)
+      if (!result.ok) throw new Error(errText(result.error))
+      setTrashRecords((prev) => prev.filter((record) => record.id !== id))
+    })
   }
 
 
@@ -491,6 +527,8 @@ export function useSettingsSection(memory: MemoryRemote) {
     run,
     detailApi,
     patchConfig,
+    setNotice,
+    trashOpen, setTrashOpen, trashRecords, openTrash, restoreFromTrash, purgeFromTrash,
     copyImportPrompt,
     openModal,
     switchTab,

@@ -13,9 +13,9 @@
  */
 
 /*
- * 动态类名：编译期静态匹配不到（styles['importanceLv' + step]、styles[entityKindClass(kind)]），
- * 由 scripts/client-bundle-css.spec.ts 的 :global() 门禁放行。
- * dynamic-classes: importanceLv* entity*
+ * 动态类名：编译期静态匹配不到（styles['importanceLv' + step]、styles[entityKindClass(kind)]、
+ * styles[kindClassOf(kind)]），由 scripts/client-bundle-css.spec.ts 的 :global() 门禁放行。
+ * dynamic-classes: importanceLv* entity* kind*
  */
 
 [data-dsh-memory-ui] {
@@ -70,6 +70,100 @@
 [data-dsh-memory-ui] .warnSrc {
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- 中间列管理面板容器（slot: conversation.view） ---------- */
+/* 居中 + 加宽：大屏上不再贴左留大片黑边。撑满高度、内部滚动；
+   内部样式与设置分区共用（同一 data-dsh-memory-ui 作用域）。
+   注意与上方 [data-dsh-memory-ui] 的 720px 上限是同元素竞争，这里用同类选择器提高优先级放宽。 */
+[data-dsh-memory-ui].panelRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px 32px 20px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: min(1240px, 94vw);
+  margin: 0 auto;
+}
+
+/* ── 左树右表 ── */
+[data-dsh-memory-ui] .body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+[data-dsh-memory-ui] .tree {
+  flex: none;
+  width: 232px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 10px 8px 0;
+  border-right: 0.5px solid var(--dsw-alias-border-l4);
+}
+[data-dsh-memory-ui] .treeItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary));
+  font-size: 13px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+[data-dsh-memory-ui] .treeItem:hover { background: var(--dsw-alias-fill-secondary, rgba(128,128,128,0.08)); }
+[data-dsh-memory-ui] .treeItemActive {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 12%, transparent);
+  /* box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary, #8b5cf6); */
+}
+[data-dsh-memory-ui] .treeItemIndent { padding-left: 26px; }
+[data-dsh-memory-ui] .treeLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-dsh-memory-ui] .treeCount {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-fill-secondary, rgba(128, 128, 128, 0.14));
+}
+[data-dsh-memory-ui] .treeItemActive .treeCount {
+  color: var(--dsw-alias-brand-primary, #8b5cf6);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 14%, transparent);
+}
+[data-dsh-memory-ui] .content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 8px 20px;
+}
+[data-dsh-memory-ui] .content .toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
 }
 
 [data-dsh-memory-ui] .card {
@@ -242,15 +336,7 @@
   width: 64px;
 }
 
-/* 搜索框自己撑开剩余宽度。 */
-[data-dsh-memory-ui] .search {
-  flex: 1;
-  min-width: 160px;
-}
-
-[data-dsh-memory-ui] .search input {
-  width: 100%;
-}
+/* （原搜索框 .search 类已由检索台 .searchInput 取代，规则已删。） */
 
 /* ---- 原生下拉统一外观（插件级） ----
    作用域锁在本插件自己的选择器上：内联 UI 走 [data-dsh-memory-ui] 前缀，
@@ -327,36 +413,16 @@ body[data-ds-dark-theme] .select {
   gap: 6px;
 }
 
-[data-dsh-memory-ui] .tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l4);
-}
 
-[data-dsh-memory-ui] .tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-}
 
-[data-dsh-memory-ui] .tabActive {
-  color: var(--dsw-alias-label-primary);
-  border-bottom-color: var(--dsw-alias-label-primary);
-}
 
-[data-dsh-memory-ui] .tabCount {
-  font-size: 11px;
-  opacity: 0.7;
-}
+
+
+/* 选中页签：渐变下划线 + 微光。 */
+
+
+
+
 
 [data-dsh-memory-ui] .list {
   display: flex;
@@ -434,13 +500,6 @@ body[data-ds-dark-theme] .select {
   background: var(--dsw-alias-state-error-primary);
 }
 
-/* 详情里色块和文字并排（网格单元格内）。 */
-[data-dsh-memory-ui] .importanceInline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 [data-dsh-memory-ui] .itemActions {
   display: flex;
   align-items: center;
@@ -512,14 +571,24 @@ body[data-ds-dark-theme] .select {
   max-height: calc(100vh - 48px);
 }
 
+/* 详情弹窗双栏（左正文 + 右元数据）比普通弹窗宽一档，640 放不下会把右栏顶出卡片。 */
+[role="dialog"].modalDetail {
+  width: min(920px, 100%);
+  max-height: calc(100vh - 48px);
+}
+
 @supports (height: 100dvh) {
-  [role="dialog"].modalWide {
+  [role="dialog"].modalWide,
+  [role="dialog"].modalDetail {
     max-height: calc(100dvh - 48px);
   }
 }
 
-/* 内层不再限制 560px，让内容吃满宽出来的空间。 */
-[role="dialog"].modalWide [data-dsh-memory-ui].modalBody {
+/* 内层不再限制 560px，让内容吃满宽出来的空间。
+   详情弹窗（modalDetail）同样要放开：基础 [data-dsh-memory-ui] 有 720px 上限，
+   不放开的话双栏左栏只有 ~380px，右边一大块空。 */
+[role="dialog"].modalWide [data-dsh-memory-ui].modalBody,
+[role="dialog"].modalDetail [data-dsh-memory-ui].modalBody {
   max-width: none;
 }
 
@@ -528,6 +597,7 @@ body[data-ds-dark-theme] .select {
    header / description / body 都在这个 flex 子项里：min-height: 0 才让它真缩到限高
    以下（min-height: auto 会顶住不缩），overscroll-behavior 防止滚到底把宿主页面带走。 */
 [role="dialog"].modalWide .modalScroll,
+[role="dialog"].modalDetail .modalScroll,
 [role="dialog"].modalGraph .modalScroll {
   min-height: 0;
   overflow-y: auto;
@@ -732,23 +802,7 @@ body > div:has(> [role="dialog"].modalWide) {
   color: var(--dsw-alias-state-business-primary);
 }
 
-/* ---- 详情：元数据网格 + 全文 ---- */
-[data-dsh-memory-ui] .meta {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-[data-dsh-memory-ui] .metaKey {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-[data-dsh-memory-ui] .metaValue {
-  color: var(--dsw-alias-label-primary);
-  word-break: break-all;
-}
+/* ---- 详情：元数据网格已由 detailAside/detailsTable 取代（见文末） ---- */
 
 /* 详情正文同样是 markdown 富文本（MarkdownText）：滚动盒与尺寸照旧，只去掉 pre-wrap。 */
 [data-dsh-memory-ui] .detailBody {
@@ -1067,4 +1121,354 @@ body[data-ds-dark-theme] [data-dsh-memory-ui] {
   padding: 10px;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: 10px;
+}
+
+/* ═══ 管理面板卡片增强（必须排在基础 .item 之后：同特异性、后者生效） ═══ */
+/* 卡片无底色融入页面（对齐其他面板插件），hover 才微亮；操作键平时淡入。 */
+[data-dsh-memory-ui] .item {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+[data-dsh-memory-ui] .item:hover {
+  background: color-mix(in srgb, var(--dsw-alias-fill-secondary, #8080800f) 55%, transparent);
+}
+[data-dsh-memory-ui] .item .itemActions {
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+[data-dsh-memory-ui] .item:hover .itemActions,
+[data-dsh-memory-ui] .item:focus-within .itemActions { opacity: 1; }
+
+/* ═══ 详情弹窗：左正文 + 右元数据栏（Obsidian 插件详情页式布局） ═══ */
+[data-dsh-memory-ui] .detailGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+}
+[data-dsh-memory-ui] .detailMain { min-width: 0; }
+[data-dsh-memory-ui] .detailAbout {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--dsw-alias-brand-primary, #8b5cf6);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--dsw-alias-fill-secondary, rgba(128,128,128,0.06)) 60%, transparent);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+[data-dsh-memory-ui] .detailAside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-left: 24px;
+  border-left: 0.5px solid var(--dsw-alias-border-l4);
+}
+[data-dsh-memory-ui] .asideSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-dsh-memory-ui] .asideTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+/* 重要性/状态横条（Health/Review 式）：label + 轨道 + 数值 */
+[data-dsh-memory-ui] .meterRow {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+[data-dsh-memory-ui] .meterLabel {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+[data-dsh-memory-ui] .meterValue {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+/* 分段块状进度（Obsidian Health 式）：4-5 个小块，填充即当前档位。 */
+[data-dsh-memory-ui] .segBar {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+[data-dsh-memory-ui] .segBlock {
+  display: inline-block;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--dsw-alias-fill-secondary, rgba(128,128,128,0.16));
+}
+[data-dsh-memory-ui] .segBlockOn {
+  background: linear-gradient(90deg, #4ade80, #22c55e);
+}
+[data-dsh-memory-ui] .segBlockWarn {
+  background: var(--dsw-alias-state-warn-primary, #f59e0b);
+}
+
+/* （详情外框 / 头部 / 操作胶囊已交还宿主 Modal 原生 chrome，相关样式已删。） */
+
+/* Details 键值表：每行细分隔线、行高宽松（对齐参考图）。 */
+[data-dsh-memory-ui] .detailsTable {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 0;
+  margin: 0;
+  font-size: 12.5px;
+}
+[data-dsh-memory-ui] .detailsTable dt {
+  padding: 9px 0;
+  color: var(--dsw-alias-label-tertiary);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l4);
+}
+[data-dsh-memory-ui] .detailsTable dd {
+  margin: 0;
+  padding: 9px 0;
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l4);
+}
+[data-dsh-memory-ui] .detailsTable dt:nth-last-of-type(1),
+[data-dsh-memory-ui] .detailsTable dd:last-of-type { border-bottom: 0; }
+[data-dsh-memory-ui] .detailSession {
+  font-family: var(--dsw-alias-font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+/* aside 区块呼吸感：28px 间距。 */
+[data-dsh-memory-ui] .detailAside { gap: 28px; }
+[data-dsh-memory-ui] .detailGrid { gap: 32px; }
+[data-dsh-memory-ui] .asideChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Details 键值表：左灰右白两栏对齐 */
+[data-dsh-memory-ui] .detailsTable {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 12.5px;
+}
+[data-dsh-memory-ui] .detailsTable dt {
+  color: var(--dsw-alias-label-tertiary);
+}
+[data-dsh-memory-ui] .detailsTable dd {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-dsh-memory-ui] .detailSession {
+  font-family: var(--dsw-alias-font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+/* 窄弹窗降级单栏 */
+@media (max-width: 900px) {
+  [data-dsh-memory-ui] .detailGrid { grid-template-columns: minmax(0, 1fr); }
+  [data-dsh-memory-ui] .detailAside {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l4);
+    padding-top: 16px;
+  }
+}
+
+/* ═══════════════ 管理面板视觉升级 ═══════════════ */
+
+/* ── 英雄区：左标题 + 右统计卡，渐变光晕背景 ── */
+[data-dsh-memory-ui] .hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 180% at 85% -20%, rgba(124, 58, 237, 0.16), transparent 55%),
+    radial-gradient(90% 160% at 10% -30%, rgba(56, 189, 248, 0.10), transparent 50%),
+    var(--dsw-alias-fill-secondary, rgba(128, 128, 128, 0.06));
+  overflow: hidden;
+}
+[data-dsh-memory-ui] .heroText { min-width: 0; }
+[data-dsh-memory-ui] .heroTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: var(--dsw-alias-label-primary);
+}
+[data-dsh-memory-ui] .heroSub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ── 图标工具条：回收站徽章 ── */
+[data-dsh-memory-ui] .iconBtnWrap { position: relative; display: inline-flex; }
+[data-dsh-memory-ui] .iconBtnBadge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--dsw-alias-state-warn-primary, #f59e0b);
+  pointer-events: none;
+}
+
+/* ── 记忆类别徽章（六类六色） ── */
+[data-dsh-memory-ui] .kindBadge {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 0.5px solid transparent;
+  letter-spacing: 0.3px;
+}
+[data-dsh-memory-ui] .kindPreference { color: #38bdf8; background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); }
+[data-dsh-memory-ui] .kindUser       { color: #a78bfa; background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.35); }
+[data-dsh-memory-ui] .kindProject    { color: #4ade80; background: rgba(74, 222, 128, 0.10); border-color: rgba(74, 222, 128, 0.30); }
+[data-dsh-memory-ui] .kindDecision   { color: #f472b6; background: rgba(244, 114, 182, 0.10); border-color: rgba(244, 114, 182, 0.30); }
+[data-dsh-memory-ui] .kindFact       { color: #94a3b8; background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.30); }
+[data-dsh-memory-ui] .kindHistory    { color: #fbbf24; background: rgba(251, 191, 36, 0.10); border-color: rgba(251, 191, 36, 0.30); }
+
+/* ── 记忆卡片样式增强（无底色/hover/操作键淡入）统一追加在文件末尾，见文末。 ── */
+
+/* ── 检索台：大输入框 + 即时命中数 ── */
+[data-dsh-memory-ui] .searchDock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background: color-mix(in srgb, var(--dsw-alias-fill-secondary, rgba(128,128,128,0.05)) 55%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-dsh-memory-ui] .searchDock:focus-within {
+  border-color: var(--dsw-alias-brand-primary, #8b5cf6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 14%, transparent);
+}
+[data-dsh-memory-ui] .searchIcon {
+  flex: none;
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary);
+}
+[data-dsh-memory-ui] .searchInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 14px;
+}
+[data-dsh-memory-ui] .searchInput::placeholder { color: var(--dsw-alias-label-tertiary); }
+[data-dsh-memory-ui] .searchMeta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-dsh-memory-ui] .searchCount {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-brand-primary, #8b5cf6);
+}
+
+/* ── 类别过滤 chips ── */
+[data-dsh-memory-ui] .chipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+[data-dsh-memory-ui] .chip {
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+[data-dsh-memory-ui] .chip:hover { color: var(--dsw-alias-label-primary); }
+[data-dsh-memory-ui] .chipActive {
+  color: var(--dsw-alias-brand-primary, #8b5cf6);
+  border-color: var(--dsw-alias-brand-primary, #8b5cf6);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 10%, transparent);
+}
+[data-dsh-memory-ui] .chipMeta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 批量操作条 ── */
+[data-dsh-memory-ui] .bulkBar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 40%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #8b5cf6) 8%, var(--dsw-alias-fill-secondary, rgba(128,128,128,0.08)));
+  backdrop-filter: blur(8px);
+}
+[data-dsh-memory-ui] .bulkCount {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ── 卡片复选框 + 相关度条 ── */
+[data-dsh-memory-ui] .itemCheck {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--dsw-alias-brand-primary, #8b5cf6);
+}
+[data-dsh-memory-ui] .relevanceWrap {
+  height: 3px;
+  margin: -2px 0 8px;
+  border-radius: 3px;
+  background: var(--dsw-alias-fill-secondary, rgba(128,128,128,0.12));
+  overflow: hidden;
+}
+[data-dsh-memory-ui] .relevanceBar {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--dsw-alias-brand-primary, #8b5cf6), #38bdf8);
 }
