@@ -47,6 +47,8 @@ export interface BoardMainProps {
   readonly onSetDue: (note: NoteRecord, dueAt: number | undefined) => void
   /** 看板卡片：定时 chip 点击切换启停。 */
   readonly onToggleSchedule: (note: NoteRecord) => void
+  /** 看板卡片：解除任务执行会话绑定。 */
+  readonly onClearTaskSession: (note: NoteRecord) => void
 }
 
 const VIEW_TABS = [
@@ -201,6 +203,7 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
                   onCreateTask={props.onCreateTask}
                   onSetDue={props.onSetDue}
                   onToggleSchedule={props.onToggleSchedule}
+                  onClearTaskSession={props.onClearTaskSession}
                 />
               )}
               {archivedMatched.length > 0 && (

@@ -20,6 +20,7 @@ import {
   CalendarDays,
   Clock,
   Folder,
+  MessagesSquare,
   Pencil,
   Play,
   RefreshCw,
@@ -48,6 +49,8 @@ export interface TaskLaneCardProps {
   readonly onSetDue: (dueAt: number | undefined) => void
   /** 定时 chip 点击：切换启停（编辑器里才有完整配置）。 */
   readonly onToggleSchedule: () => void
+  /** 解除执行会话绑定：此后按工作区新建会话。 */
+  readonly onClearTaskSession: () => void
 }
 
 /** 截止 chips 的语义色：逾期红、今明橙、其余次要色。 */
@@ -247,6 +250,19 @@ export function TaskLaneCard(props: TaskLaneCardProps): JSX.Element {
             )}
             {(note.schedule?.failureStreak ?? 0) > 0 && (
               <span style={{ ...warnMeta, gap: 2 }}>失败 {note.schedule?.failureStreak ?? 0}</span>
+            )}
+            {note.lane?.sessionId !== undefined && (
+              <button
+                type="button"
+                className={styles.chip}
+                style={{ ...chipStyle, cursor: 'pointer' }}
+                disabled={props.busy}
+                title={'执行会话：' + note.lane.sessionId + '（该任务固定在这个会话里跑）· 点击解除绑定，改为每次按工作区新建'}
+                onClick={stop(props.onClearTaskSession)}
+              >
+                <MessagesSquare size={10} aria-hidden="true" />
+                固定会话
+              </button>
             )}
           </span>
         )}
