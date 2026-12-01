@@ -119,6 +119,7 @@ export function apply(ctx: Context): void {
             ...(input.laneStatus !== undefined ? { laneStatus: input.laneStatus } : {}),
             ...(input.workspace !== undefined ? { workspace: input.workspace } : {}),
             ...(input.agentPreset !== undefined ? { agentPreset: input.agentPreset } : {}),
+            ...(input.permissionPreset !== undefined ? { permissionPreset: input.permissionPreset } : {}),
             ...(input.model !== undefined ? { model: input.model } : {}),
           })
           if (result.ok) return { ok: true }
@@ -130,7 +131,7 @@ export function apply(ctx: Context): void {
         },
         listTaskTargets: async () => {
           const result = await notes.taskTargets()
-          return result.ok ? result.value : { models: [], presets: [] }
+          return result.ok ? result.value : { models: [], presets: [], permissions: [] }
         },
         onCreated: () => {
           void refreshNotesStats()

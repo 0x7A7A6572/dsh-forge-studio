@@ -160,6 +160,35 @@ describe('执行目标 → create 入参（新建路径）', () => {
     expect(taskTargetCreateInput({ agentPreset: 'fast' })).toEqual({ agentPreset: 'fast' })
     expect(taskTargetCreateInput({ agentPreset: '', model: MODEL_A })).toEqual({ model: MODEL_A })
   })
+
+  it('权限预设 trim 后落库；空串不落', () => {
+    expect(taskTargetCreateInput({ agentPreset: '', permissionPreset: ' danger-full-access ' }))
+      .toEqual({ permissionPreset: 'danger-full-access' })
+    expect(taskTargetCreateInput({ agentPreset: '', permissionPreset: '  ' })).toEqual({})
+  })
+})
+
+describe('执行目标 → 权限预设（lane patch）', () => {
+  it('权限从无到有 → 发 permissionPreset', () => {
+    expect(lanePatchForSave(true, 'todo', lane({}), { agentPreset: '', permissionPreset: 'danger-full-access' }))
+      .toEqual({ permissionPreset: 'danger-full-access' })
+  })
+
+  it('权限未变 → 不发', () => {
+    expect(lanePatchForSave(true, 'todo', lane({ permissionPreset: 'read-only' }), { agentPreset: '', permissionPreset: 'read-only' }))
+      .toBeUndefined()
+  })
+
+  it('权限清空（回到宿主默认）→ 发空串（唯一清除信号）', () => {
+    expect(lanePatchForSave(true, 'todo', lane({ permissionPreset: 'read-only' }), { agentPreset: '', permissionPreset: '' }))
+      .toEqual({ permissionPreset: '' })
+  })
+
+  it('权限与预设/模型同时变 → 合并成一个 patch', () => {
+    expect(lanePatchForSave(true, 'todo', lane({ agentPreset: 'fast', model: MODEL_A, permissionPreset: 'read-only' }), {
+      agentPreset: 'fast', model: MODEL_B, permissionPreset: 'danger-full-access',
+    })).toEqual({ model: MODEL_B, permissionPreset: 'danger-full-access' })
+  })
 })
 
 describe('执行历史（lane.runs）', () => {

@@ -126,7 +126,7 @@ const LANE_SCHEMA = {
     status: { type: 'string', required: true, enum: [...TASK_STATUSES] },
     run: RUN_SCHEMA,
     runs: { type: 'array', items: RUN_SCHEMA },
-    // 缺省 = 宿主默认预设 / 默认模型。
+    // 缺省 = 宿主默认预设 / 默认模型 / 默认权限。
     agentPreset: { type: 'string' },
     model: {
       type: 'object',
@@ -137,6 +137,9 @@ const LANE_SCHEMA = {
         reasoningEffort: { type: 'string' },
       },
     },
+    permissionPreset: { type: 'string' },
+    // 绑定的执行会话 id（缺省 = 每次新开）。
+    sessionId: { type: 'string' },
   },
 } as const
 
@@ -297,6 +300,8 @@ export function installNotesTools(ctx: Context): void {
       text: { type: 'string', required: true, description: 'Note body (plain text or markdown).' },
       color: { type: 'string', enum: [...NOTE_COLORS], description: 'Sticky-note color. Defaults to yellow when omitted.' },
       laneStatus: { type: 'string', enum: [...TASK_STATUSES], description: 'Create it as a task note in this lane (Backlog / To do / Running / Done / Failed). Omit for a plain note.' },
+      agentPreset: { type: 'string', description: 'Agent preset the execution session runs (task notes only). Omit for the host default.' },
+      permissionPreset: { type: 'string', description: 'Permission preset applied to the execution session (task notes only), e.g. so it is not blocked by approvals. Omit for the host default.' },
       dueAt: { type: 'number', description: 'Due date as epoch milliseconds (local midnight). Omit for unscheduled.' },
     },
     output: {
@@ -309,6 +314,8 @@ export function installNotesTools(ctx: Context): void {
         text: args.text,
         ...args.color !== undefined ? { color: args.color as NoteRecord['color'] } : {},
         ...args.laneStatus !== undefined ? { laneStatus: args.laneStatus as TaskStatus } : {},
+        ...args.agentPreset !== undefined ? { agentPreset: args.agentPreset } : {},
+        ...args.permissionPreset !== undefined ? { permissionPreset: args.permissionPreset } : {},
         ...args.dueAt !== undefined ? { dueAt: args.dueAt } : {},
         origin: 'agent',
       })

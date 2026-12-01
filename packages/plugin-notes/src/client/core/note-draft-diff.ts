@@ -28,6 +28,8 @@ export interface NoteDraftFields {
   readonly agentPreset: string
   /** 模型下拉的 value（modelKey 编码；'' = 宿主默认）。 */
   readonly modelValue: string
+  /** 执行会话权限预设（'' = 宿主默认）。 */
+  readonly permissionPreset: string
   /** 定时日程草稿（undefined = 不定时）。 */
   readonly schedule?: NoteScheduleInput
 }
@@ -46,6 +48,7 @@ export function noteDraftSignature(fields: NoteDraftFields): string {
     fields.workspace,
     fields.agentPreset,
     fields.modelValue,
+    fields.permissionPreset,
     fields.schedule ?? null,
   ])
 }

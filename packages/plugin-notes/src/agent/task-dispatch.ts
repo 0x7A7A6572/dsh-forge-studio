@@ -1,7 +1,12 @@
 /**
- * 任务执行运行时：按工作区新建会话，再往新会话投一次 prompt。
- * sessionController 是晚挂的重服务，故调用时才惰性解析；租约绑定新会话 id。
- * 预设 / 模型必须在 prompt 之前落到新会话；工作区无默认值，本层不兜底。
+ * 任务执行运行时：解析/恢复执行会话，再往会话投一次 prompt。
+ * sessionController 是晚挂的重服务，故调用时才惰性解析；租约绑定会话 id。
+ * 预设 / 模型 / 权限必须在 prompt 之前落到会话；工作区无默认值，本层不兜底。
+ *
+ * 「每次开新会话」的问题：一个会话一个 Agent，定时任务每次新开会话会让上下文无限膨胀，
+ * 用户也找不到「某个任务一直在哪个会话里跑」。故支持会话绑定：便签 lane.sessionId 有值即
+ * 用 resolveAgent 恢复（resume）该会话并续投；无值则按工作区新建，首次执行后由 service
+ * 把新会话 id 回写进 lane，此后固定复用同一个会话。
  */
 
 import { randomUUID } from 'node:crypto'
@@ -16,7 +21,7 @@ import type {
   SessionSelectModelRequest,
 } from '@deepseek-ai/dsh-api-session-controller'
 import type { NotesTaskRuntime } from '../service.ts'
-import type { NoteId, TaskModelGroup, TaskTargets } from '../types.ts'
+import type { NoteId, TaskModelGroup, TaskPermissionOption, TaskTargets } from '../types.ts'
 
 /** 工作区候选上限：会话列表按活动时间序，取最靠前的若干个。 */
 export const WORKSPACE_CANDIDATE_LIMIT = 12
@@ -24,6 +29,24 @@ export const WORKSPACE_CANDIDATE_LIMIT = 12
 /** 只取「按路径反查工作区」的结构面：故意不 import 该包，缺席即降级。 */
 interface WorkspaceLookup {
   resolveByPath(path: string): Promise<{ readonly id: string } | undefined>
+}
+
+/** 权限预设目录的结构面：同样不 import 该包，缺席即降级。 */
+interface PermissionPresetLookup {
+  catalog(): Promise<{
+    readonly options: readonly { readonly value: string; readonly name: string }[]
+  }>
+  setPreset(request: { readonly sessionId: string; readonly preset: string }): Promise<unknown>
+}
+
+/**
+ * 会话控制器的「解析/恢复」面：schedule 运行时也走这条路恢复既有会话。
+ * 故意用结构面而非 import 具体类型，避免与宿主版本耦合。
+ */
+interface ResolveAgentLookup {
+  resolveAgent(sessionId: string): Promise<
+    { readonly agent: { readonly id: string } } | { readonly error: unknown }
+  >
 }
 
 /** Agent 预设目录的结构面：同样不 import 该包，缺席时下拉只剩「宿主默认」。 */
@@ -90,6 +113,20 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
   return {
     /** 优先 workspaceId（会话才归组）；本层不碰文件系统，路径由宿主解析。 */
     async createSession(input) {
+      // 已绑定会话：直接走「解析/恢复（resume）该会话」，让定时任务稳定落在同一会话里。
+      // 注意 create({sessionId}) 只会复用**空白**会话，非空会话会被换成新会话，
+      // 所以这里必须用 resolveAgent 的 resume 路径，而不是 create。
+      if (input.sessionId !== undefined && input.sessionId.trim() !== '') {
+        const resumed = await resumeSession(input.sessionId.trim())
+        if (resumed) {
+          // 恢复的会话若显式指定了权限预设，同样写一次（幂等；无变更不重复落事件）。
+          if (input.permissionPreset !== undefined && input.permissionPreset.trim() !== '') {
+            await applyPermissionPreset(resumed, input.permissionPreset.trim())
+          }
+          return resumed
+        }
+        // 绑定的会话已不存在（被删/归档）：降级为按工作区新建，避免任务永久失败。
+      }
       const workspaceId = await resolveWorkspaceId(input.workspace)
       const request: SessionCreateRequest = {
         ...(workspaceId !== undefined
@@ -98,7 +135,13 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
         ...(input.agentPreset !== undefined ? { agentPreset: input.agentPreset } : {}),
       }
       const created = await controller().create(request)
-      return String(created.sessionId)
+      const sessionId = String(created.sessionId)
+      // 权限预设必须在 prompt 之前落到新会话，否则首个 turn 仍按宿主默认权限跑。
+      // 未装 permissionPresets 的纯 UI 宿主静默跳过（不阻断执行）。
+      if (input.permissionPreset !== undefined && input.permissionPreset.trim() !== '') {
+        await applyPermissionPreset(sessionId, input.permissionPreset.trim())
+      }
+      return sessionId
     },
     /** 必须在 prompt 之前调用：模型对第一个 turn 生效。 */
     async selectModel(input) {
@@ -125,8 +168,12 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
     listWorkspaces,
     /** 两个来源独立降级，永远返回可用的（可能为空的）目录。 */
     async listTaskTargets(): Promise<TaskTargets> {
-      const [models, presets] = await Promise.all([listModels(), listPresets()])
-      return { models, presets }
+      const [models, presets, permissions] = await Promise.all([
+        listModels(),
+        listPresets(),
+        listPermissionPresets(),
+      ])
+      return { models, presets, permissions }
     },
   }
 
@@ -153,6 +200,50 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
       return rows
         .filter((row) => row.broken === undefined)
         .map((row) => ({ id: row.id, name: row.name ?? row.id }))
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * 把权限预设写到新建的执行会话上。走 permissionPresets 的 `setPreset` Remote：
+   * 它是「写 permission/preset 与两个 knob」的唯一写入路径，且要求目标会话在本进程存活
+   * （刚创建的会话天然满足）。宿主未装配该服务时静默跳过，不阻断执行。
+   */
+  async function applyPermissionPreset(sessionId: string, preset: string): Promise<void> {
+    const permissions = ctx.get('permissionPresets') as PermissionPresetLookup | undefined
+    if (permissions === undefined) return
+    try {
+      await permissions.setPreset({ sessionId, preset })
+    } catch (error) {
+      ctx.logger.warn(`[plugin-notes] 执行会话权限预设写入失败（按宿主默认继续）：preset=${preset}`, error)
+    }
+  }
+
+  /**
+   * 解析/恢复一个已绑定会话。返回其 id（成功）或 undefined（会话已不存在 / 控制器不支持）。
+   * 用 resolveAgent 的 resume 语义（与 schedule 运行时一致），而非 create 的「复用空白会话」。
+   */
+  async function resumeSession(sessionId: string): Promise<string | undefined> {
+    const sessionController = ctx.get('sessionController') as ResolveAgentLookup | undefined
+    if (sessionController === undefined) return undefined
+    try {
+      const result = await sessionController.resolveAgent(sessionId)
+      if ('error' in result) return undefined
+      return String(result.agent.id)
+    } catch {
+      return undefined
+    }
+  }
+
+  async function listPermissionPresets(): Promise<readonly TaskPermissionOption[]> {
+    const permissions = ctx.get('permissionPresets') as PermissionPresetLookup | undefined
+    if (permissions === undefined) return []
+    try {
+      const catalog = await permissions.catalog()
+      return catalog.options
+        .filter((option) => option.value !== 'custom')
+        .map((option) => ({ id: option.value, name: option.name }))
     } catch {
       return []
     }

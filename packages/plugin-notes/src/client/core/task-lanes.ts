@@ -94,10 +94,11 @@ export function withRunHistory(lane: NoteLane): NoteLane {
   return { ...lane, runs: [...runs, run].slice(-RUN_HISTORY_LIMIT) }
 }
 
-/** preset 空串 = 用宿主默认预设；model 缺省 = 用宿主默认模型。 */
+/** preset 空串 = 用宿主默认预设；model 缺省 = 用宿主默认模型；permission 空串/缺省 = 宿主默认权限。 */
 export interface TaskTargetDraft {
   readonly agentPreset: string
   readonly model?: NoteModelSelection
+  readonly permissionPreset?: string
 }
 
 /** 是 `NoteUpdateInput.lane` 的子集。 */
@@ -105,6 +106,8 @@ export interface LanePatch {
   readonly status?: TaskStatus
   readonly agentPreset?: string
   readonly model?: NoteModelSelection | null
+  /** trim 后空串 = 清除回宿主默认。 */
+  readonly permissionPreset?: string
   /** 取消任务：删掉 lane 身份，与其余字段互斥。 */
   readonly clear?: true
 }
@@ -138,12 +141,15 @@ export function lanePatchForSave(
     status?: TaskStatus
     agentPreset?: string
     model?: NoteModelSelection | null
+    permissionPreset?: string
   } = {}
   if (current?.status !== status) patch.status = status
   if (target !== undefined) {
     const preset = target.agentPreset.trim()
     if (preset !== (current?.agentPreset ?? '')) patch.agentPreset = preset
     if (!sameModel(target.model, current?.model)) patch.model = target.model ?? null
+    const permission = (target.permissionPreset ?? '').trim()
+    if (permission !== (current?.permissionPreset ?? '')) patch.permissionPreset = permission
   }
   return Object.keys(patch).length === 0 ? undefined : patch
 }
@@ -204,14 +210,16 @@ export function modelSelectGroups(
   return [...projected, { id: current.provider, label: current.provider, options: [{ key, label }] }]
 }
 
-/** 新建路径没有「未变」可言；preset 空串 / model 缺省都不落字段。 */
+/** 新建路径没有「未变」可言；preset 空串 / model 缺省 / permission 空串都不落字段。 */
 export function taskTargetCreateInput(
   target: TaskTargetDraft,
-): { readonly agentPreset?: string; readonly model?: NoteModelSelection } {
+): { readonly agentPreset?: string; readonly model?: NoteModelSelection; readonly permissionPreset?: string } {
   const preset = target.agentPreset.trim()
+  const permission = (target.permissionPreset ?? '').trim()
   return {
     ...(preset !== '' ? { agentPreset: preset } : {}),
     ...(target.model !== undefined ? { model: target.model } : {}),
+    ...(permission !== '' ? { permissionPreset: permission } : {}),
   }
 }
 

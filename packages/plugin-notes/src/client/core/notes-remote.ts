@@ -81,6 +81,15 @@ const booleanSchema: TypertSchema<boolean> = {
   },
 }
 
+/** null / undefined / '' 视同未指定；用于「清空绑定回自动」。 */
+const optionalStringSchema: TypertSchema<string | undefined> = {
+  parse(value) {
+    if (value === null || value === undefined) return undefined
+    if (typeof value !== 'string') throw new Error('expected string or null')
+    return value.trim() === '' ? undefined : value.trim()
+  },
+}
+
 /** 历史紫色归一为灰（见 normalizeNoteColor）。 */
 function parseOptionalColor(value: unknown): NoteColor | undefined {
   if (value === undefined) return undefined
@@ -152,12 +161,16 @@ function parseOptionalLane(value: unknown): {
   if (value.agentPreset !== undefined && typeof value.agentPreset !== 'string') {
     throw new Error('expected lane.agentPreset?: string')
   }
+  if (value.permissionPreset !== undefined && typeof value.permissionPreset !== 'string') {
+    throw new Error('expected lane.permissionPreset?: string')
+  }
   const model = value.model === null ? null : parseOptionalModel(value.model)
   return {
     ...(status !== undefined ? { status } : {}),
     ...(run !== undefined ? { run } : {}),
     ...(clear !== undefined ? { clear } : {}),
     ...(value.agentPreset !== undefined ? { agentPreset: value.agentPreset } : {}),
+    ...(value.permissionPreset !== undefined ? { permissionPreset: value.permissionPreset } : {}),
     ...(model !== undefined ? { model } : {}),
   }
 }
@@ -221,6 +234,9 @@ const createInputSchema: TypertSchema<NoteCreateInput> = {
     if (value.agentPreset !== undefined && typeof value.agentPreset !== 'string') {
       throw new Error('expected agentPreset?: string')
     }
+    if (value.permissionPreset !== undefined && typeof value.permissionPreset !== 'string') {
+      throw new Error('expected permissionPreset?: string')
+    }
     if (value.dueAt !== undefined && typeof value.dueAt !== 'number') throw new Error('expected dueAt?: number')
     const schedule = parseOptionalSchedule(value.schedule)
     if (schedule === null) throw new Error('expected schedule object')
@@ -233,6 +249,7 @@ const createInputSchema: TypertSchema<NoteCreateInput> = {
       ...(value.workspace !== undefined ? { workspace: value.workspace } : {}),
       ...(value.dueAt !== undefined ? { dueAt: value.dueAt } : {}),
       ...(value.agentPreset !== undefined ? { agentPreset: value.agentPreset } : {}),
+      ...(value.permissionPreset !== undefined ? { permissionPreset: value.permissionPreset } : {}),
       ...(model !== undefined ? { model } : {}),
       ...(schedule !== undefined ? { schedule } : {}),
     }
@@ -386,6 +403,11 @@ export const notesRemoteContribution: TypertRemoteContribution = {
     descriptor('taskExecute', [
       { name: 'id', wire: 'id', source: 'json', codec: strict('NoteId', idSchema) },
     ]),
+    // 置/清执行会话绑定（任务→固定会话）。不传 sessionId = 清空回「自动」。
+    descriptor('setTaskSession', [
+      { name: 'id', wire: 'id', source: 'json', codec: strict('NoteId', idSchema) },
+      { name: 'sessionId', wire: 'sessionId', source: 'json', codec: strict('string', optionalStringSchema) },
+    ]),
     // 工作区候选：最近会话用过的 cwd；永不抛，降级空数组。
     descriptor('listWorkspaces', []),
     // 任务执行目标目录；永不抛，降级空目录。
@@ -433,6 +455,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'notes/setPinned': (id: NoteId, pinned: boolean) => Promise<RemoteResult<NoteRecord | undefined>>
     'notes/delete': (id: NoteId) => Promise<RemoteResult<boolean>>
     'notes/taskExecute': (id: NoteId) => Promise<RemoteResult<TaskExecuteResult>>
+    'notes/setTaskSession': (id: NoteId, sessionId?: string | null) => Promise<RemoteResult<NoteRecord | undefined>>
     'notes/listWorkspaces': () => Promise<RemoteResult<readonly string[]>>
     'notes/taskTargets': () => Promise<RemoteResult<TaskTargets>>
     'notes/taskReset': (id: NoteId) => Promise<RemoteResult<TaskResetResult>>
@@ -461,6 +484,8 @@ export interface NotesRemote {
   setPinned(id: NoteId, pinned: boolean): Promise<RemoteResult<NoteRecord | undefined>>
   delete(id: NoteId): Promise<RemoteResult<boolean>>
   taskExecute(id: NoteId): Promise<RemoteResult<TaskExecuteResult>>
+  /** 置/清任务执行会话绑定：传 sessionId = 固定，传 undefined/null = 清空回自动。 */
+  setTaskSession(id: NoteId, sessionId?: string | null): Promise<RemoteResult<NoteRecord | undefined>>
   listWorkspaces(): Promise<RemoteResult<readonly string[]>>
   taskTargets(): Promise<RemoteResult<TaskTargets>>
   taskReset(id: NoteId): Promise<RemoteResult<TaskResetResult>>

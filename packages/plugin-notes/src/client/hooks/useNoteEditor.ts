@@ -56,6 +56,8 @@ export interface NoteTaskDraft {
   readonly workspace: string;
   readonly agentPreset: string;
   readonly model?: NoteModelSelection;
+  /** 执行会话权限预设名（'' = 宿主默认）。 */
+  readonly permissionPreset: string;
   readonly schedule?: NoteScheduleInput;
 }
 
@@ -111,6 +113,10 @@ export function useNoteEditor(props: NoteEditorProps) {
   /** 模型存的是 select value（modelKey 编码），落库前经 parseModelKey 还原。 */
   const [agentPreset, setAgentPreset] = useState(props.initialLane?.agentPreset ?? "");
   const [modelValue, setModelValue] = useState(() => modelKey(props.initialLane?.model));
+  /** 执行会话权限预设名（'' = 宿主默认）。 */
+  const [permissionPreset, setPermissionPreset] = useState(
+    props.initialLane?.permissionPreset ?? "",
+  );
   const selectedModel = parseModelKey(modelValue);
   /** 目录 + 当前值兜底项；依赖 modelValue，换选后旧值不再占位。 */
   const modelOptionGroups = useMemo(
@@ -125,6 +131,15 @@ export function useNoteEditor(props: NoteEditorProps) {
     }
     return list;
   }, [props.taskTargets, agentPreset]);
+  /** 权限预设候选；空表 = 宿主未提供目录，下拉只剩「宿主默认」。 */
+  const permissionOptions = useMemo(() => {
+    const list = [...(props.taskTargets?.permissions ?? [])];
+    const chosen = permissionPreset.trim();
+    if (chosen !== "" && !list.some((entry) => entry.id === chosen)) {
+      list.push({ id: chosen, name: chosen + "（不在当前目录）" });
+    }
+    return list;
+  }, [props.taskTargets, permissionPreset]);
   /** 列头新建任务、或已有执行结果（done/failed）时默认展开。 */
   const [taskDetailOpen, setTaskDetailOpen] = useState(
     props.initialLaneStatus !== undefined
@@ -280,6 +295,7 @@ export function useNoteEditor(props: NoteEditorProps) {
           status: taskStatus,
           workspace,
           agentPreset,
+          permissionPreset,
           ...(selectedModel !== undefined ? { model: selectedModel } : {}),
           ...(schedule !== undefined ? { schedule } : {}),
         },
@@ -300,9 +316,9 @@ export function useNoteEditor(props: NoteEditorProps) {
   /** 落盘基线签名：自动保存与关闭前的改动判定共用。 */
   const savedSignature = useRef<string | null>(null);
   /** 草稿镜像：保存回调异步执行，闭包里的 state 是排定时那刻的旧值。 */
-  const draftRef = useRef({ title, color, taskOn, taskStatus, workspace, agentPreset, modelValue, schedule });
+  const draftRef = useRef({ title, color, taskOn, taskStatus, workspace, agentPreset, modelValue, permissionPreset, schedule });
   useEffect(() => {
-    draftRef.current = { title, color, taskOn, taskStatus, workspace, agentPreset, modelValue, schedule };
+    draftRef.current = { title, color, taskOn, taskStatus, workspace, agentPreset, modelValue, permissionPreset, schedule };
   });
 
   /** 存库字段全集：正文从编辑器现取，其余取草稿镜像。 */
@@ -317,6 +333,7 @@ export function useNoteEditor(props: NoteEditorProps) {
       workspace: draft.workspace,
       agentPreset: draft.agentPreset,
       modelValue: draft.modelValue,
+      permissionPreset: draft.permissionPreset,
       schedule: draft.schedule,
     };
   }
@@ -367,6 +384,7 @@ export function useNoteEditor(props: NoteEditorProps) {
           status: draft.taskStatus,
           workspace: draft.workspace,
           agentPreset: draft.agentPreset,
+          permissionPreset: draft.permissionPreset,
           ...(parseModelKey(draft.modelValue) !== undefined
             ? { model: parseModelKey(draft.modelValue) as NoteModelSelection }
             : {}),
@@ -649,6 +667,9 @@ export function useNoteEditor(props: NoteEditorProps) {
     setModelValue,
     modelOptionGroups,
     presetOptions,
+    permissionPreset,
+    setPermissionPreset,
+    permissionOptions,
     taskDetailOpen,
     setTaskDetailOpen,
     taskSummaryText,

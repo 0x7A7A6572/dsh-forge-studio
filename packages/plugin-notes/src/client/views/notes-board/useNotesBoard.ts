@@ -105,6 +105,8 @@ export interface UseNotesBoardResult {
   readonly toggleSchedule: (note: NoteRecord) => void
   readonly execute: (note: NoteRecord) => void
   readonly reset: (note: NoteRecord) => void
+  /** 解除任务执行会话绑定。 */
+  readonly clearTaskSession: (note: NoteRecord) => void
   readonly createTask: (status: TaskStatus) => void
 }
 
@@ -118,7 +120,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
   /** 候选是否已加载完成；就绪前不显示「未配置」。 */
   const [workspacesReady, setWorkspacesReady] = useState(false)
   /** 任务执行目标目录；挂载即拉一次，失败即空目录。 */
-  const [taskTargets, setTaskTargets] = useState<TaskTargets>({ models: [], presets: [] })
+  const [taskTargets, setTaskTargets] = useState<TaskTargets>({ models: [], presets: [], permissions: [] })
   const [notes, setNotes] = useState<readonly NoteRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | undefined>()
@@ -283,6 +285,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     const workspace = taskPatch.workspace.trim()
     const target = {
       agentPreset: taskPatch.agentPreset,
+      permissionPreset: taskPatch.permissionPreset,
       ...(taskPatch.model !== undefined ? { model: taskPatch.model } : {}),
     }
     if (current.mode === 'create') {
@@ -372,8 +375,26 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     }
   }
 
-  const activeCount = notes.filter((n) => !n.archived).length
+  /** 解除执行会话绑定：此后该任务再次执行会按工作区新建会话。 */
+  async function clearTaskSession(note: NoteRecord): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const result = await face.notes.setTaskSession(note.id, undefined)
+      if (!result.ok) {
+        setError(errText(result.error))
+        return
+      }
+      await refresh(true)
+    } catch (cause) {
+      setError(errText(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
 
+  const activeCount = notes.filter((n) => !n.archived).length
   return {
     notes,
     loading,
@@ -408,6 +429,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     },
     execute: (note) => void execute(note),
     reset: (note) => void reset(note),
+    clearTaskSession: (note) => void clearTaskSession(note),
     createTask: (status) => notesNav.openEditor({ mode: 'create', laneStatus: status }),
   }
 }

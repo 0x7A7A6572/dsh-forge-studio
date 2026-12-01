@@ -33,6 +33,8 @@ export interface NotesCreateInput {
   /** 执行目标（仅与 laneStatus 搭配有意义；缺省 = 宿主默认）。 */
   readonly agentPreset?: string;
   readonly model?: NoteModelSelection;
+  /** 执行会话权限预设名（仅与 laneStatus 搭配有意义；缺省 = 宿主默认）。 */
+  readonly permissionPreset?: string;
 }
 
 /** 入口组件可用的全部能力。 */
@@ -51,7 +53,7 @@ export interface NotesUiFace {
   readonly create: (input: NotesCreateInput) => Promise<NotesCreateResult>;
   /** 工作区候选（最近会话用过的 cwd）。 */
   readonly listWorkspaces: () => Promise<readonly string[]>;
-  /** 任务执行目标目录（模型 / Agent 预设）；宿主缺能力时返回空目录。 */
+  /** 任务执行目标目录（模型 / Agent 预设 / 权限预设）；宿主缺能力时返回空目录。 */
   readonly listTaskTargets: () => Promise<TaskTargets>;
   /** 新建成功回调（补刷徽标）。 */
   readonly onCreated: () => void;
