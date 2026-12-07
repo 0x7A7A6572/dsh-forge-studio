@@ -65,6 +65,7 @@ export function NotesBoard(props: NotesBoardProps): JSX.Element {
     execute,
     reset,
     clearTaskSession,
+    jumpToTaskSession,
     createTask,
   } = useNotesBoard({ face: props.face, ...(props.surface === undefined ? {} : { surface: props.surface }) })
 
@@ -175,6 +176,7 @@ export function NotesBoard(props: NotesBoardProps): JSX.Element {
           onExecute={execute}
           onReset={reset}
           onClearTaskSession={clearTaskSession}
+          {...(jumpToTaskSession !== undefined ? { onJumpSession: jumpToTaskSession } : {})}
           onCreateTask={createTask}
         />
       </div>

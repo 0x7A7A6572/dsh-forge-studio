@@ -48,6 +48,7 @@ import {
   ListOrdered,
   ListTodo,
   Minus,
+  PictureInPicture2,
   Quote,
   Redo2,
   Strikethrough,
@@ -200,6 +201,18 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
           aria-label="便签标题"
           style={headTitleStyle}
         />
+        {props.onToggleFloat !== undefined && (
+          <button
+            type="button"
+            title={props.floating ? "收回为中心弹窗" : "悬浮：变成可拖拽小窗（点外部不关）"}
+            aria-label={props.floating ? "收回为中心弹窗" : "悬浮窗口"}
+            aria-pressed={props.floating === true}
+            onClick={props.onToggleFloat}
+            style={props.floating ? { ...headCloseBtn, color: t.primaryFill } : headCloseBtn}
+          >
+            <PictureInPicture2 size={18} />
+          </button>
+        )}
         <button
           type="button"
           title="关闭编辑器"
