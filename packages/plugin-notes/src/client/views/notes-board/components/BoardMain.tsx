@@ -17,6 +17,7 @@ import {
   Archive,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
   Kanban,
   LayoutGrid,
   ListFilter,
@@ -49,6 +50,8 @@ export interface BoardMainProps {
   readonly onToggleSchedule: (note: NoteRecord) => void
   /** 看板卡片：解除任务执行会话绑定。 */
   readonly onClearTaskSession: (note: NoteRecord) => void
+  /** 看板卡片：跳转到任务的执行会话（未提供 = 不显示跳转按钮）。 */
+  readonly onJumpSession?: (note: NoteRecord) => void
 }
 
 const VIEW_TABS = [
@@ -60,6 +63,7 @@ const VIEW_TABS = [
 export function BoardMain(props: BoardMainProps): JSX.Element {
   const {
     view,
+    laneLayout,
     colors,
     query,
     sentinelRef,
@@ -73,11 +77,15 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
     remaining,
     noNotes,
     noMatch,
+    hideTaskNotes,
+    hasTaskNotes,
+    toggleHideTaskNotes,
     loadMore,
     toggleArchived,
     toggleFilter,
     rowHandlers,
     setView,
+    setLaneLayout,
     setQuery,
     toggleColor,
     clearColors,
@@ -148,6 +156,22 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
           </button>
         )}
 
+        {/* 只在纸卡墙且确实有任务便签时出现：一键把任务便签从纸卡墙里收起来。状态持久化。 */}
+        {!noNotes && view === 'grid' && hasTaskNotes && (
+          <button
+            type="button"
+            title={hideTaskNotes ? '显示任务便签' : '隐藏任务便签（只留普通便签）'}
+            aria-label={hideTaskNotes ? '显示任务便签' : '隐藏任务便签'}
+            aria-pressed={hideTaskNotes}
+            className={styles.tool}
+            style={iconToggle(hideTaskNotes)}
+            onClick={toggleHideTaskNotes}
+          >
+            <ClipboardList size={14} />
+            {hideTaskNotes && <span style={filterCount}>隐藏</span>}
+          </button>
+        )}
+
         <button
           type="button"
           className={styles.tool}
@@ -193,6 +217,8 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
                 <TaskLanes
                   notes={activeMatched}
                   busy={props.busy}
+                  layout={laneLayout}
+                  onLayoutChange={setLaneLayout}
                   onEdit={props.onEdit}
                   onTogglePin={props.onTogglePin}
                   onToggleArchive={props.onToggleArchive}
@@ -204,6 +230,7 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
                   onSetDue={props.onSetDue}
                   onToggleSchedule={props.onToggleSchedule}
                   onClearTaskSession={props.onClearTaskSession}
+                  {...(props.onJumpSession !== undefined ? { onJumpSession: props.onJumpSession } : {})}
                 />
               )}
               {archivedMatched.length > 0 && (
@@ -260,6 +287,11 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
                 {colors.length > 0 && (
                   <button type="button" style={clearFilterBtn} onClick={clearColors}>
                     清除颜色筛选
+                  </button>
+                )}
+                {hideTaskNotes && hasTaskNotes && (
+                  <button type="button" style={clearFilterBtn} onClick={toggleHideTaskNotes}>
+                    显示任务便签
                   </button>
                 )}
               </div>

@@ -86,6 +86,12 @@ export interface NoteEditorProps {
   readonly narrowSheet?: boolean;
   /** 编辑器外那几条关闭路径（遮罩 / 浮层 / 板子）由此 ref 走同一道闸。 */
   readonly requestCloseRef?: MutableRefObject<(() => void) | null>;
+  /**
+   * 悬浮化切换（仅全局新建弹窗传入）：给值即在标题行 X 旁渲染一个悬浮按钮，
+   * 点击把弹窗变成可拖拽的浮动小窗（点外部不再关闭）。`floating` 是当前是否已悬浮。
+   */
+  readonly onToggleFloat?: () => void;
+  readonly floating?: boolean;
   readonly onCancel: () => void;
   readonly onSave: (
     title: string,

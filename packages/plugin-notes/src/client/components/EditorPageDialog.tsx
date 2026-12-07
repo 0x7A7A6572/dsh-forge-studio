@@ -46,6 +46,11 @@ export interface EditorPageDialogProps {
    * 拿不到（首帧/卸载）时它应当退回自己的直接关。
    */
   readonly requestCloseRef?: MutableRefObject<(() => void) | null>
+  /**
+   * 允许「悬浮化」（仅全局新建弹窗传 true）：标题行 X 旁出现悬浮按钮，点它把弹窗变成
+   * 可拖拽的浮动小窗，初始贴右下角，点外部不再关闭（遮罩收起）。再点即收回居中弹窗。
+   */
+  readonly floatable?: boolean
   readonly onCancel: () => void
   readonly onSave: (
     title: string,
@@ -70,8 +75,36 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
   // 当前弹窗纸色：编辑带出便签既有色，新建默认黄；随底部取色器实时更新。
   const { paper, setPaper } = useEditorPageDialog(props.target)
   const paperMeta = noteColorMeta(paper)
+  // 悬浮态开关（仅 props.floatable 时有意义）。
+  const [floatingOn, setFloatingOn] = useState(false)
+  const [narrow, setNarrow] = useState(false)
+  const noop = (): void => {}
   // 编辑器填进来的关闭请求（有改动先确认）。编辑器还没填（首帧/卸载）就直接关。
   const editorCloseRef = useRef<(() => void) | null>(null)
+  // NoteEditor 的公共入参：编辑态/新建态各自翻译成初值；悬浮与居中两种布局共用。
+  const editorProps = {
+    // 新建态用 nonce 当 key：预填内容变了要换一个编辑器实例，否则初值不生效（见 notes-nav）。
+    key: editing ? editing.id : `create:${props.target.mode === 'create' ? (props.target.nonce ?? 0) : 0}`,
+    initialTitle: editing ? editing.title : (draft?.title ?? ''),
+    initialBody: editing ? editing.text : (draft?.text ?? ''),
+    initialColor: editing ? editing.color : undefined,
+    initialLane,
+    initialLaneStatus,
+    initialWorkspace: editing?.workspace,
+    initialSchedule: editing?.schedule,
+    defaultTitle: props.defaultTitle,
+    workspaceOptions: props.workspaceOptions,
+    workspaceReady: props.workspaceReady,
+    taskTargets: props.taskTargets,
+    // 编辑既有便签才自动保存：新建态没有库记录（保存即创建），无从自动落盘。
+    autoSave: props.target.mode === 'edit',
+    narrowSheet: narrow,
+    requestCloseRef: editorCloseRef,
+    onColorChange: setPaper,
+    onCancel: props.onCancel,
+    onSave: props.onSave,
+  }
+  // 编辑器填进来的关闭请求（有改动先确认）。编辑器还没填（首帧/卸载）就直接关。
   const requestClose = (): void => {
     const inner = editorCloseRef.current
     if (inner) inner()
@@ -88,9 +121,65 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
   })
   // 点遮罩关闭：走的是同一道闸（有改动先问一句），但只在「从遮罩上按下」时才算 ——
   // 卡片里拉选区拖到外面松手，浏览器仍会往遮罩派一次 click，那次不算点外面（issue #3）。
-  const backdropDismiss = useBackdropDismiss(requestClose)
+  // 悬浮态下没有遮罩、点外面也不关，故传 noop 当护盾。
+  const floating = props.floatable === true && floatingOn
+  const backdropDismiss = useBackdropDismiss(floating ? noop : requestClose)
   const overlayRef = useRef<HTMLDivElement | null>(null)
-  const [narrow, setNarrow] = useState(false)
+  // 悬浮位置（视口坐标，锚 top/left）；null = 还没拖过，用「贴右下角」的初始布局。
+  const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null)
+  const cardRef = useRef<HTMLDivElement | null>(null)
+
+  /** 进入悬浮：先量当前卡片在视口里的位置作为起点，再平移到右下角，避免跳变。 */
+  const enterFloat = (): void => {
+    const rect = cardRef.current?.getBoundingClientRect()
+    const margin = 16
+    if (rect !== undefined) {
+      const width = Math.min(420, rect.width)
+      const left = Math.max(margin, window.innerWidth - width - margin)
+      const top = Math.max(margin, window.innerHeight - 360 - margin)
+      setFloatPos({ left, top })
+    } else {
+      setFloatPos(null)
+    }
+    setFloatingOn(true)
+  }
+
+  const toggleFloat = (): void => {
+    if (floating) {
+      setFloatingOn(false)
+      setFloatPos(null)
+    } else {
+      enterFloat()
+    }
+  }
+
+  // 拖拽：在标题栏（.dsh-float-handle）按下即拖，按 pointer 位移平移 top/left。
+  const dragState = useRef<{ dx: number; dy: number } | null>(null)
+  const onDragPointerDown = (e: React.PointerEvent): void => {
+    if (!floating) return
+    const el = e.target as HTMLElement | null
+    // 标题输入框 / 按钮里按下不算拖拽（让它们正常交互）。
+    if (el?.closest('input,button,textarea,a,select') !== null) return
+    const rect = cardRef.current?.getBoundingClientRect()
+    if (rect === undefined) return
+    dragState.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    e.preventDefault()
+  }
+  const onDragPointerMove = (e: React.PointerEvent): void => {
+    const d = dragState.current
+    if (d === null) return
+    const width = cardRef.current?.offsetWidth ?? 360
+    const height = cardRef.current?.offsetHeight ?? 240
+    const left = Math.min(Math.max(0, e.clientX - d.dx), Math.max(0, window.innerWidth - width))
+    const top = Math.min(Math.max(0, e.clientY - d.dy), Math.max(0, window.innerHeight - height))
+    setFloatPos({ left, top })
+  }
+  const onDragPointerUp = (e: React.PointerEvent): void => {
+    dragState.current = null
+    e.currentTarget.releasePointerCapture?.(e.pointerId)
+  }
+
   useEffect(() => {
     const node = overlayRef.current
     if (node === null) return
@@ -100,6 +189,45 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
+
+  // 悬浮态：整卡改用 fixed 定位（贴右下角 / 拖到的位置），不再有遮罩。
+  if (floating) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          right: floatPos === null ? 16 : undefined,
+          bottom: floatPos === null ? 16 : undefined,
+          left: floatPos?.left,
+          top: floatPos?.top,
+          zIndex: 1000,
+          width: 'min(420px, calc(100vw - 24px))',
+          maxHeight: 'calc(100vh - 24px)',
+          display: 'flex',
+          flexDirection: 'column',
+          // 悬浮：只有小窗自己接指针事件，其余视口保持可点（宿主是 click-through）。
+          pointerEvents: 'auto',
+        }}
+      >
+        <div
+          ref={cardRef}
+          className={styles.dialog}
+          style={{ ...cardStyle(paperMeta.ring), margin: 0, width: '100%', maxHeight: 'inherit', overflow: 'auto' }}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-label={editing ? '编辑便签' : '新建便签'}
+          data-float-handle
+          onPointerDown={onDragPointerDown}
+          onPointerMove={onDragPointerMove}
+          onPointerUp={onDragPointerUp}
+          onPointerCancel={onDragPointerUp}
+        >
+          <NoteEditor {...editorProps} onToggleFloat={toggleFloat} floating />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       ref={overlayRef}
@@ -108,6 +236,7 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
       {...backdropDismiss}
     >
       <div
+        ref={cardRef}
         className={styles.dialog}
         style={cardStyle(paperMeta.ring)}
         onClick={(e) => e.stopPropagation()}
@@ -115,26 +244,8 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
         aria-label={editing ? '编辑便签' : '新建便签'}
       >
         <NoteEditor
-          // 新建态用 nonce 当 key：预填内容变了要换一个编辑器实例，否则初值不生效（见 notes-nav）。
-          key={editing ? editing.id : `create:${props.target.mode === 'create' ? (props.target.nonce ?? 0) : 0}`}
-          initialTitle={editing ? editing.title : (draft?.title ?? '')}
-          initialBody={editing ? editing.text : (draft?.text ?? '')}
-          initialColor={editing ? editing.color : undefined}
-          initialLane={initialLane}
-          initialLaneStatus={initialLaneStatus}
-          initialWorkspace={editing?.workspace}
-          initialSchedule={editing?.schedule}
-          defaultTitle={props.defaultTitle}
-          workspaceOptions={props.workspaceOptions}
-          workspaceReady={props.workspaceReady}
-          taskTargets={props.taskTargets}
-          // 编辑既有便签才自动保存：新建态没有库记录（保存即创建），无从自动落盘。
-          autoSave={props.target.mode === 'edit'}
-          narrowSheet={narrow}
-          requestCloseRef={editorCloseRef}
-          onColorChange={setPaper}
-          onCancel={props.onCancel}
-          onSave={props.onSave}
+          {...editorProps}
+          {...(props.floatable === true ? { onToggleFloat: toggleFloat, floating: false } : {})}
         />
       </div>
     </div>
@@ -149,6 +260,8 @@ const overlayStyle: React.CSSProperties = {
   zIndex: 10,
   display: 'flex',
   background: t.mask,
+  // 遮罩自己 opt-in 指针事件（快捷新建的宿主容器是 click-through）。
+  pointerEvents: 'auto',
   paddingTop: 16,
   paddingRight: 'var(--overlay-pad-right, 16px)',
   paddingBottom: 16,

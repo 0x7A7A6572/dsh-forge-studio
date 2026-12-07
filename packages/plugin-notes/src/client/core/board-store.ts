@@ -17,6 +17,12 @@ import type { NoteDraft } from './notes-nav.ts';
 /** 便签板显示模式：grid 纸卡墙 / 任务泳道（五列看板）/ calendar 月历。 */
 export type BoardView = 'grid' | 'lanes' | 'calendar';
 
+/**
+ * 看板泳道布局：columns 竖版（五列横排、每列纵向滚动，默认）/ rows 横版
+ * （每条泳道一行横带、上下堆叠，卡片在行内横向滚动）——侧栏很窄时用横版更好操作。
+ */
+export type LaneLayout = 'columns' | 'rows';
+
 type Listener = () => void;
 
 const state = {
@@ -32,6 +38,8 @@ const state = {
   /** 打开序号：编辑器只在挂载那一刻读初值，草稿换了得靠它换 key（见 editor-page-dialog）。 */
   quickAddSeq: 0,
   view: 'grid' as BoardView,
+  /** 看板泳道布局（竖版列 / 横版行）。 */
+  laneLayout: 'columns' as LaneLayout,
   /** 颜色筛选；空数组 = 不过滤（显示全部颜色）。 */
   colors: [] as readonly NoteColor[],
   /** 文字搜索（标题/正文）；空串 = 不过滤。 */
@@ -93,6 +101,14 @@ export const boardStore = {
   setView(view: BoardView): void {
     if (state.view === view) return;
     state.view = view;
+    emit();
+  },
+  get laneLayout(): LaneLayout {
+    return state.laneLayout;
+  },
+  setLaneLayout(layout: LaneLayout): void {
+    if (state.laneLayout === layout) return;
+    state.laneLayout = layout;
     emit();
   },
   get colors(): readonly NoteColor[] {

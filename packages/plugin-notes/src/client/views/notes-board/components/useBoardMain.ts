@@ -12,9 +12,12 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { NoteColor, NoteRecord } from '../../../../types.ts'
 import type { BoardView } from '../../../core/board-store.ts'
 import { boardStore } from '../../../core/board-store.ts'
+import type { LaneLayout } from '../../../core/board-store.ts'
+import { boardPrefs } from '../../../core/board-prefs.ts'
 import {
   partitionNotes,
   filterNotesByColors,
+  filterTaskNotes,
   searchNotes,
   initialWindow,
   nextWindow,
@@ -40,6 +43,7 @@ export interface BoardRowHandlers {
 
 export interface UseBoardMainResult {
   readonly view: BoardView
+  readonly laneLayout: LaneLayout
   readonly colors: readonly NoteColor[]
   readonly query: string
   readonly sentinelRef: React.RefObject<HTMLDivElement>
@@ -53,11 +57,17 @@ export interface UseBoardMainResult {
   readonly remaining: number
   readonly noNotes: boolean
   readonly noMatch: boolean
+  /** 纸卡墙是否隐藏任务便签（持久化偏好）。 */
+  readonly hideTaskNotes: boolean
+  /** 视图内是否有任务便签（决定是否显示「隐藏任务」开关）。 */
+  readonly hasTaskNotes: boolean
   readonly loadMore: () => void
   readonly toggleArchived: () => void
   readonly toggleFilter: () => void
+  readonly toggleHideTaskNotes: () => void
   readonly rowHandlers: (note: NoteRecord) => BoardRowHandlers
   readonly setView: (view: BoardView) => void
+  readonly setLaneLayout: (layout: LaneLayout) => void
   readonly setQuery: (query: string) => void
   readonly toggleColor: (color: NoteColor) => void
   readonly clearColors: () => void
@@ -66,8 +76,10 @@ export interface UseBoardMainResult {
 /** BoardMain 的状态与派生数据。 */
 export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
   const view = useSyncExternalStore(boardStore.subscribe, () => boardStore.view)
+  const laneLayout = useSyncExternalStore(boardStore.subscribe, () => boardStore.laneLayout)
   const colors = useSyncExternalStore(boardStore.subscribe, () => boardStore.colors)
   const query = useSyncExternalStore(boardStore.subscribe, () => boardStore.query)
+  const hideTaskNotes = useSyncExternalStore(boardPrefs.subscribe, () => boardPrefs.hideTaskNotes)
 
   const [win, setWin] = useState<LazyWindow>(initialWindow)
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -80,17 +92,25 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
   const listScrollRef = useRef<HTMLDivElement>(null)
 
   const { active, archived } = useMemo(() => partitionNotes(options.notes), [options.notes])
+  // 「隐藏任务便签」只作用于纸卡墙（grid）：看板本身就是任务视图，日历也不筛。
+  // 其它视图下按未隐藏处理，避免切视图时数据被悄悄抽走。
+  const hideForGrid = view === 'grid' && hideTaskNotes
   const activeMatched = useMemo(
-    () => searchNotes(filterNotesByColors(active, colors), query),
-    [active, colors, query],
+    () => searchNotes(filterNotesByColors(filterTaskNotes(active, hideForGrid), colors), query),
+    [active, colors, query, hideForGrid],
   )
-  const archivedMatched = useMemo(() => searchNotes(archived, query), [archived, query])
+  const archivedMatched = useMemo(
+    () => searchNotes(filterTaskNotes(archived, hideForGrid), query),
+    [archived, query, hideForGrid],
+  )
+  /** 当前便签里是否存在任务便签（决定是否显示「隐藏任务」开关 —— 没有任务就不必显示）。 */
+  const hasTaskNotes = useMemo(() => options.notes.some((note) => note.lane !== undefined), [options.notes])
 
   // 视图/筛选/搜索变化时，懒加载窗口回到首批。
   useEffect(() => {
     setWin(initialWindow())
     setArchivedOpen(false)
-  }, [view, colors, query])
+  }, [view, colors, query, hideTaskNotes])
 
   const activeVisible = useMemo(() => activeMatched.slice(0, win.active), [activeMatched, win.active])
   const archivedVisible = useMemo(
@@ -165,6 +185,7 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
 
   return {
     view,
+    laneLayout,
     colors,
     query,
     sentinelRef,
@@ -178,11 +199,15 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
     remaining,
     noNotes,
     noMatch,
+    hideTaskNotes,
+    hasTaskNotes,
     loadMore,
     toggleArchived,
     toggleFilter: () => setFilterOpen((open) => !open),
+    toggleHideTaskNotes: () => boardPrefs.toggleHideTaskNotes(),
     rowHandlers,
     setView: (next) => boardStore.setView(next),
+    setLaneLayout: (next) => boardStore.setLaneLayout(next),
     setQuery: (next) => boardStore.setQuery(next),
     toggleColor: (color) => boardStore.toggleColor(color),
     clearColors: () => boardStore.clearColors(),

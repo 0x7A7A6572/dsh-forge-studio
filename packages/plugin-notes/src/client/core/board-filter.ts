@@ -44,6 +44,15 @@ export function filterNotesByColors(
 }
 
 /**
+ * 任务类型过滤：hide=true 时剔除带 lane 的便签（任务便签），只留普通便签。
+ * hide=false = 不过滤。结果保持传入顺序。
+ */
+export function filterTaskNotes(notes: readonly NoteRecord[], hide: boolean): NoteRecord[] {
+  if (!hide) return [...notes]
+  return notes.filter((note) => note.lane === undefined)
+}
+
+/**
  * 文字搜索：query trim 后为空 = 不过滤；否则按 title 与正文纯文本
  * （剥掉 Markdown 语法标记）做不区分大小写的子串匹配。
  * 结果保持传入顺序。

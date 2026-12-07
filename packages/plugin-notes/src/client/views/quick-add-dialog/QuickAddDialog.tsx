@@ -70,6 +70,8 @@ export function QuickAddDialog(props: QuickAddDialogProps): JSX.Element {
         taskTargets={taskTargets}
         // 浮层的 Esc（在 useQuickAddDialog 里）要拿到这道闸才走得进「有改动先问一句」。
         requestCloseRef={requestCloseRef}
+        // 全局新建弹窗支持悬浮化：标题行 X 旁的按钮把弹窗变成可拖拽小窗，点外部不关。
+        floatable
         onCancel={close}
         onSave={onSave}
       />
@@ -85,14 +87,15 @@ export function QuickAddDialog(props: QuickAddDialogProps): JSX.Element {
 /* ---------- 样式（几何用内联：shell.overlay 是 click-through 层，条目要自己 opt-in 指针事件） ---------- */
 
 /** shell.overlay 是 click-through 层（条目要自己 opt-in 指针事件），所以这里自己
- *  铺满视口并打开 pointer-events，作为 EditorPageDialog absolute 遮罩的包含块。 */
+ *  铺满视口作为 EditorPageDialog 的定位包含块。pointerEvents 交给内容层自己开：
+ *  居中弹窗的遮罩会 opt-in，悬浮小窗只有卡片本体 opt-in —— 这样悬浮时不会挡住整个应用。 */
 const hostStyle: React.CSSProperties = {
   position: 'fixed',
   inset: 0,
   width: '100%',
   height: '100%',
   boxSizing: 'border-box',
-  pointerEvents: 'auto',
+  pointerEvents: 'none',
   zIndex: 300,
 }
 

@@ -26,9 +26,10 @@ import type { NoteId, TaskModelGroup, TaskPermissionOption, TaskTargets } from '
 /** 工作区候选上限：会话列表按活动时间序，取最靠前的若干个。 */
 export const WORKSPACE_CANDIDATE_LIMIT = 12
 
-/** 只取「按路径反查工作区」的结构面：故意不 import 该包，缺席即降级。 */
-interface WorkspaceLookup {
-  resolveByPath(path: string): Promise<{ readonly id: string } | undefined>
+/** 工作区注册表的结构面：按路径反查 / 创建 / 挂会话。缺席即降级（会话会落「未分组」）。 */
+interface WorkspaceRegistryLookup {
+  resolveByPath(path: string): Promise<{ readonly id: string; attachSession(sessionId: string): Promise<void> } | undefined>
+  create(path: string): Promise<{ readonly id: string; attachSession(sessionId: string): Promise<void> }>
 }
 
 /** 权限预设目录的结构面：同样不 import 该包，缺席即降级。 */
@@ -76,15 +77,39 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
     return sessionController
   }
 
-  const resolveWorkspaceId = async (path: string): Promise<string | undefined> => {
-    // ctx.get 不触发 inject 校验，服务缺席只返回 undefined。
-    const registry = ctx.get('workspaceRegistry') as WorkspaceLookup | undefined
+  const workspaceRegistry = (): WorkspaceRegistryLookup | undefined =>
+    ctx.get('workspaceRegistry') as WorkspaceRegistryLookup | undefined
+
+  /**
+   * 取得「任务工作区」对应的 Workspace id（并确保它已注册）。只反查不够：目录若尚未登记成
+   * 工作区，反查返回 undefined，create 只能带 cwd，会话就不会归到任何工作区（「未分组」）。
+   * 故这里反查失败即 create 注册该目录。
+   */
+  const ensureWorkspaceId = async (path: string): Promise<string | undefined> => {
+    const registry = workspaceRegistry()
     if (registry === undefined) return undefined
     try {
-      const workspace = await registry.resolveByPath(path)
-      return workspace?.id
+      const existing = await registry.resolveByPath(path)
+      if (existing !== undefined) return existing.id
+      const created = await registry.create(path)
+      return created.id
     } catch {
       return undefined
+    }
+  }
+
+  /**
+   * 兜底把会话挂到该目录的 Workspace 下（即使 create 走了 cwd 分支没 attach）。
+   * 失败只记日志，不阻断执行。
+   */
+  const joinWorkspace = async (sessionId: string, path: string): Promise<void> => {
+    const registry = workspaceRegistry()
+    if (registry === undefined) return
+    try {
+      const workspace = await registry.resolveByPath(path)
+      await workspace?.attachSession(sessionId)
+    } catch (error) {
+      ctx.logger.warn(`[plugin-notes] 执行会话挂载到工作区失败：path=${path}`, error)
     }
   }
 
@@ -123,11 +148,13 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
           if (input.permissionPreset !== undefined && input.permissionPreset.trim() !== '') {
             await applyPermissionPreset(resumed, input.permissionPreset.trim())
           }
+          // 兜底：恢复的会话也要挂在任务工作区下（否则会显示「未分组」）。
+          await joinWorkspace(resumed, input.workspace)
           return resumed
         }
         // 绑定的会话已不存在（被删/归档）：降级为按工作区新建，避免任务永久失败。
       }
-      const workspaceId = await resolveWorkspaceId(input.workspace)
+      const workspaceId = await ensureWorkspaceId(input.workspace)
       const request: SessionCreateRequest = {
         ...(workspaceId !== undefined
           ? { workspaceId: workspaceId as NonNullable<SessionCreateRequest['workspaceId']> }
@@ -136,6 +163,8 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
       }
       const created = await controller().create(request)
       const sessionId = String(created.sessionId)
+      // 兜底：即使 create 没 attach（走了 cwd 分支），也把会话挂到工作区，避免「未分组」。
+      await joinWorkspace(sessionId, input.workspace)
       // 权限预设必须在 prompt 之前落到新会话，否则首个 turn 仍按宿主默认权限跑。
       // 未装 permissionPresets 的纯 UI 宿主静默跳过（不阻断执行）。
       if (input.permissionPreset !== undefined && input.permissionPreset.trim() !== '') {

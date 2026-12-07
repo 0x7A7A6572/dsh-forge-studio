@@ -31,6 +31,13 @@ export interface NotesBoardFace {
   readonly notes: NotesRemote
   readonly scope: ConfigForm<NotesConfig>
   readonly closeBoard: () => void
+  /** 打开本面板（可能已被其它界面替代）：跳转会话前先把便签板让出来。 */
+  readonly openBoard?: () => void
+  /**
+   * 跳转到指定会话（宿主 uiWorkspace.openSession 的封装）。
+   * 宿主未装 ui-workspace 时为 undefined，按钮不显示。
+   */
+  readonly openTaskSession?: (sessionId: string) => void
 }
 
 export interface UseNotesBoardOptions {
@@ -107,6 +114,8 @@ export interface UseNotesBoardResult {
   readonly reset: (note: NoteRecord) => void
   /** 解除任务执行会话绑定。 */
   readonly clearTaskSession: (note: NoteRecord) => void
+  /** 跳转到任务的执行会话（未绑定 / 宿主不支持时为 undefined）。 */
+  readonly jumpToTaskSession?: (note: NoteRecord) => void
   readonly createTask: (status: TaskStatus) => void
 }
 
@@ -430,6 +439,15 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     execute: (note) => void execute(note),
     reset: (note) => void reset(note),
     clearTaskSession: (note) => void clearTaskSession(note),
+    ...(face.openTaskSession !== undefined
+      ? {
+          jumpToTaskSession: (note: NoteRecord) => {
+            const sessionId = note.lane?.sessionId
+            if (sessionId === undefined || sessionId === '') return
+            face.openTaskSession?.(sessionId)
+          },
+        }
+      : {}),
     createTask: (status) => notesNav.openEditor({ mode: 'create', laneStatus: status }),
   }
 }

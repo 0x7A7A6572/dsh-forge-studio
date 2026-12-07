@@ -37,6 +37,8 @@ const INTERRUPT_AFTER_MS = 30 * 60 * 1000
 export interface TaskLaneCardProps {
   readonly note: NoteRecord
   readonly busy: boolean
+  /** 固定卡片宽度（像素）：横版泳道行内卡片用固定宽度，避免撑满整行；缺省 = 撑满列宽。 */
+  readonly fixedWidth?: number
   readonly onEdit: () => void
   readonly onTogglePin: () => void
   readonly onToggleArchive: () => void
@@ -51,6 +53,8 @@ export interface TaskLaneCardProps {
   readonly onToggleSchedule: () => void
   /** 解除执行会话绑定：此后按工作区新建会话。 */
   readonly onClearTaskSession: () => void
+  /** 跳到该任务的执行会话（已绑定 lane.sessionId 时提供）。 */
+  readonly onJumpSession?: () => void
 }
 
 /** 截止 chips 的语义色：逾期红、今明橙、其余次要色。 */
@@ -136,6 +140,9 @@ export function TaskLaneCard(props: TaskLaneCardProps): JSX.Element {
         }}
         style={{
           ...cardStyle,
+          ...(props.fixedWidth !== undefined
+            ? { width: props.fixedWidth, minWidth: props.fixedWidth, maxWidth: props.fixedWidth, flex: '0 0 auto' }
+            : {}),
           backgroundImage: `linear-gradient(327deg, ${meta.ring}, transparent 20%)`,
           opacity: dragging ? 0.45 : 1,
           ...(folded
@@ -284,6 +291,12 @@ export function TaskLaneCard(props: TaskLaneCardProps): JSX.Element {
                 {rerun ? <RefreshCw size={12} /> : <Play size={12} />}
               </button>
             )}
+            {props.onJumpSession !== undefined && (
+              <button type="button" title="打开执行会话" aria-label="打开执行会话" disabled={props.busy}
+                onClick={stop(props.onJumpSession)} style={actionBtn}>
+                <MessagesSquare size={12} />
+              </button>
+            )}
             <button type="button" title="编辑" aria-label="编辑" disabled={props.busy}
               onClick={stop(props.onEdit)} style={actionBtn}>
               <Pencil size={12} />
@@ -317,10 +330,13 @@ const cardStyle: React.CSSProperties = {
   boxSizing: 'border-box',
   position: 'relative',
   width: '100%',
+  // 固定高度：列内每张卡等高，长短不一不再参差；内容超出则内部省略/隐藏。
+  height: 150,
+  minHeight: 150,
   display: 'flex',
   flexDirection: 'column',
   gap: 5,
-  minHeight: 64,
+  overflow: 'hidden',
   padding: '9px 10px 7px 12px',
   borderRadius: 18,
   borderWidth: 1,
@@ -332,12 +348,20 @@ const cardTitle: React.CSSProperties = {
   fontWeight: 600,
   lineHeight: 1.45,
   color: t.labelPrimary,
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
 }
 const cardSnippet: React.CSSProperties = {
   fontSize: 11.5,
   lineHeight: 1.5,
   color: t.labelTertiary,
   wordBreak: 'break-word',
+  display: '-webkit-box',
+  WebkitLineClamp: 3,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
 }
 const chipsRow: React.CSSProperties = {
   display: 'flex',
@@ -406,6 +430,9 @@ const footerRow: React.CSSProperties = {
   justifyContent: 'space-between',
   gap: 4,
   minHeight: 18,
+  // 固定高度卡片里把操作行贴底。
+  marginTop: 'auto',
+  flex: 'none',
 }
 const timeStyle: React.CSSProperties = {
   fontSize: 10.5,

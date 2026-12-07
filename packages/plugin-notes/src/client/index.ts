@@ -34,6 +34,7 @@ import {
 } from './core/notes-panel.ts'
 import type { NotesUiFace } from './core/notes-ui-face.ts'
 import { NotesBoard } from './views/notes-board/NotesBoard.tsx'
+import type { NotesBoardFace } from './views/notes-board/useNotesBoard.ts'
 import { NotesSidebarBody } from './views/notes-sidebar-body/NotesSidebarBody.tsx'
 import { NotesPanelIcon } from './components/NotesPanelIcon.tsx'
 import { NotesInputToolbar } from './components/NotesInputToolbar.tsx'
@@ -142,7 +143,21 @@ export function apply(ctx: Context): void {
         },
       }
 
-      const boardFace = { ...face, closeBoard }
+      // 跳转到执行会话：宿主 ui-workspace 的 openSession 是唯一的「选择并显示某会话」入口。
+      // 用 ctx.get 惰性取（可选能力，未装则按钮不显示），不写进 inject 硬依赖。
+      const openTaskSession = (sessionId: string): void => {
+        const uiWorkspace = ctx.get('uiWorkspace') as
+          | { openSession(target: string): void }
+          | undefined
+        if (uiWorkspace === undefined) return
+        try {
+          uiWorkspace.openSession(sessionId)
+        } catch (error) {
+          console.error('[plugin-notes] open task session failed:', error)
+        }
+      }
+
+      const boardFace: NotesBoardFace = { ...face, closeBoard, openBoard, openTaskSession }
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',

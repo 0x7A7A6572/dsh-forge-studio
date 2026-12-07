@@ -6,14 +6,18 @@
 import { useMemo, useState } from 'react'
 import type { NoteId, NoteRecord } from '../../types.ts'
 import { groupNotesByLane, type TaskStatus } from '../core/task-lanes.ts'
+import type { LaneLayout } from '../core/board-store.ts'
 import { TaskLaneCard } from './TaskLaneCard.tsx'
 import { t } from '../core/theme-tokens.ts'
-import { Plus } from 'lucide-react'
+import { Columns3, Plus, Rows3 } from 'lucide-react'
 import styles from '../styles/notes-board.module.css'
 
 export interface TaskLanesProps {
   /** 已分区/已排序/已搜索的活动便签（看板内不再懒加载分批）。 */
   readonly notes: readonly NoteRecord[]
+  /** 泳道布局：columns 竖版列（默认）/ rows 横版行。 */
+  readonly layout: LaneLayout
+  readonly onLayoutChange: (layout: LaneLayout) => void
   readonly busy: boolean
   readonly onEdit: (note: NoteRecord) => void
   readonly onTogglePin: (note: NoteRecord) => void
@@ -32,6 +36,8 @@ export interface TaskLanesProps {
   readonly onToggleSchedule: (note: NoteRecord) => void
   /** 解除任务执行会话绑定。 */
   readonly onClearTaskSession: (note: NoteRecord) => void
+  /** 跳转到任务的执行会话（未绑定 / 宿主不支持时缺省 → 不显示按钮）。 */
+  readonly onJumpSession?: (note: NoteRecord) => void
 }
 
 /** 列头状态点的色：只借状态语义，不跟纸色走。 */
@@ -48,9 +54,41 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
   // 当前被拖拽经过的列（高亮投放目标）。
   const [dropOver, setDropOver] = useState<TaskStatus | null>(null)
   const notesById = useMemo(() => new Map(props.notes.map((note) => [note.id, note])), [props.notes])
+  const rows = props.layout === 'rows'
 
   return (
-    <div style={lanesStyle} data-dsh-part="lanes" aria-label="任务看板">
+    <div style={lanesWrapStyle}>
+      {/* 横/竖版切换：侧栏窄时切横版（每条泳道一行横带），操作更顺手。 */}
+      <div style={layoutSwitchStyle} role="group" aria-label="看板布局">
+        <button
+          type="button"
+          aria-pressed={!rows}
+          title="竖版：五列横排（默认）"
+          aria-label="竖版布局"
+          onClick={() => props.onLayoutChange('columns')}
+          style={layoutBtn(!rows)}
+        >
+          <Columns3 size={13} />
+          竖版
+        </button>
+        <button
+          type="button"
+          aria-pressed={rows}
+          title="横版：每条泳道一行横带，适合窄侧栏"
+          aria-label="横版布局"
+          onClick={() => props.onLayoutChange('rows')}
+          style={layoutBtn(rows)}
+        >
+          <Rows3 size={13} />
+          横版
+        </button>
+      </div>
+      <div
+        style={rows ? lanesRowsStyle : lanesStyle}
+        data-dsh-part="lanes"
+        data-lane-layout={props.layout}
+        aria-label="任务看板"
+      >
       {lanes.map((lane) => {
         const count = lane.notes.length
         const dropping = dropOver === lane.status
@@ -58,10 +96,11 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
           <section
             key={lane.status}
             data-dsh-part="lane"
+            data-lane-layout={props.layout}
             data-dropping={dropping}
             className={styles.lane}
             style={{
-              ...laneStyle,
+              ...(rows ? laneRowStyle : laneStyle),
               ...(dropping ? { boxShadow: `inset 0 0 0 1.5px ${t.pinAccent}` } : {}),
             }}
             aria-label={`${lane.label}（${count} 张便签）`}
@@ -95,9 +134,9 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
               props.onMove(noteId, lane.status)
             }}
           >
-            <header style={laneHeaderStyle}>
+            <header style={rows ? laneHeaderRowStyle : laneHeaderStyle}>
               <i style={{ ...statusDot, background: STATUS_DOT[lane.status] }} aria-hidden="true" />
-              <h3 style={laneTitleStyle}>{lane.label}</h3>
+              <h3 style={rows ? laneTitleVertical : laneTitleStyle}>{lane.label}</h3>
               <span style={laneCountStyle}>{count}</span>
               <button
                 type="button"
@@ -111,14 +150,15 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
               </button>
             </header>
             {count === 0 ? (
-              <div style={laneEmptyStyle}>暂无事项</div>
+              <div style={rows ? laneEmptyRowStyle : laneEmptyStyle}>暂无事项</div>
             ) : (
-              <ul className={styles.laneCards} style={laneListStyle}>
+              <ul className={styles.laneCards} style={rows ? laneListRowStyle : laneListStyle}>
                 {lane.notes.map((note) => (
                   <TaskLaneCard
                     key={note.id}
                     note={note}
                     busy={props.busy}
+                    {...(rows ? { fixedWidth: 240 } : {})}
                     onEdit={() => props.onEdit(note)}
                     onTogglePin={() => props.onTogglePin(note)}
                     onToggleArchive={() => props.onToggleArchive(note)}
@@ -128,6 +168,9 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
                     onSetDue={(dueAt) => props.onSetDue(note, dueAt)}
                     onToggleSchedule={() => props.onToggleSchedule(note)}
                     onClearTaskSession={() => props.onClearTaskSession(note)}
+                    {...(props.onJumpSession !== undefined && note.lane?.sessionId !== undefined
+                      ? { onJumpSession: () => props.onJumpSession?.(note) }
+                      : {})}
                   />
                 ))}
               </ul>
@@ -135,12 +178,43 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
           </section>
         )
       })}
+      </div>
     </div>
   )
 }
 
 /* ---------- 样式 ---------- */
 
+/** 外层：布局切换条 + 泳道主体（纵向撑满）。 */
+const lanesWrapStyle: React.CSSProperties = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+}
+const layoutSwitchStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 2,
+  flex: 'none',
+  alignSelf: 'flex-end',
+}
+function layoutBtn(active: boolean): React.CSSProperties {
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    height: 26,
+    padding: '0 9px',
+    border: `0.5px solid ${t.borderL1}`,
+    borderRadius: 8,
+    fontSize: 12,
+    cursor: 'pointer',
+    color: active ? t.onPrimary : t.labelSecondary,
+    background: active ? t.primaryFill : 'transparent',
+  }
+}
 const lanesStyle: React.CSSProperties = {
   height: '100%',
   minHeight: 0,
@@ -151,6 +225,60 @@ const lanesStyle: React.CSSProperties = {
   overflowX: 'auto',
   overflowY: 'hidden',
   padding: '2px 0',
+}
+/** 横版泳道主体：每条泳道一行横带，上下堆叠，整体纵向滚动。 */
+const lanesRowsStyle: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  padding: '2px 0',
+}
+/** 横版单条泳道：左侧标题 + 右侧横向滚动的卡片带。 */
+const laneRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'stretch',
+  gap: 8,
+  minWidth: 0,
+  boxSizing: 'border-box',
+  borderRadius: 12,
+  flex: 'none',
+  padding: '6px 8px',
+  background: 'var(--dsw-alias-bg-layer-1, transparent)',
+}
+const laneHeaderRowStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'flex-start',
+  gap: 6,
+  padding: '6px 4px',
+  flex: '0 0 40px',
+  minWidth: 0,
+}
+const laneListRowStyle: React.CSSProperties = {
+  listStyle: 'none',
+  margin: 0,
+  padding: 0,
+  display: 'flex',
+  flexDirection: 'row',
+  gap: 8,
+  flex: '1 1 auto',
+  minWidth: 0,
+  overflowX: 'auto',
+  overflowY: 'hidden',
+  alignItems: 'stretch',
+}
+const laneEmptyRowStyle: React.CSSProperties = {
+  flex: '1 1 auto',
+  display: 'flex',
+  alignItems: 'center',
+  fontSize: 12,
+  color: t.labelTertiary,
+  padding: '0 6px',
 }
 const laneStyle: React.CSSProperties = {
   display: 'flex',
@@ -185,6 +313,17 @@ const laneTitleStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
+}
+/** 竖版列头：类型标题竖排（垂直文字），竖长条，给卡片腾出整列宽度。 */
+const laneTitleVertical: React.CSSProperties = {
+  margin: 0,
+  writingMode: 'vertical-rl',
+  textOrientation: 'upright',
+  fontSize: 13,
+  fontWeight: 600,
+  letterSpacing: 1,
+  color: t.labelPrimary,
+  whiteSpace: 'nowrap',
 }
 const laneCountStyle: React.CSSProperties = {
   flex: 'none',
