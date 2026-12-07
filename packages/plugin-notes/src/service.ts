@@ -74,12 +74,15 @@ function makeTaskLane(
   status: TaskStatus,
   agentPreset: string | undefined,
   model: NoteModelSelection | undefined,
+  permissionPreset?: string,
 ): NoteLane {
   const preset = agentPreset?.trim() ?? ''
+  const permission = permissionPreset?.trim() ?? ''
   return {
     status,
     ...(preset !== '' ? { agentPreset: preset } : {}),
     ...(model !== undefined ? { model } : {}),
+    ...(permission !== '' ? { permissionPreset: permission } : {}),
   }
 }
 
@@ -89,10 +92,16 @@ function makeTaskLane(
  * 不存在 prompt 已投出但租约未写的竞态。
  */
 export interface NotesTaskRuntime {
-  /** 新建执行会话（cwd = workspace）；失败抛错。给 `agentPreset` 即按该预设装配。 */
+  /**
+   * 新建执行会话（cwd = workspace）；失败抛错。
+   * 给 `agentPreset` 即按该预设装配；给 `permissionPreset` 即在该会话上写入权限预设。
+   * `sessionId` 给值即复用（resume）该会话，否则按工作区新建。
+   */
   createSession(input: {
     readonly workspace: string
     readonly agentPreset?: string
+    readonly permissionPreset?: string
+    readonly sessionId?: string
   }): Promise<string>
   /** 必须在投递 prompt 之前调用，首个 turn 才用得上模型；失败抛错。 */
   selectModel(input: {
@@ -272,7 +281,7 @@ export class NotesService extends TypertRemoteService {
       origin: input.origin ?? 'user',
       // 缺省不落 lane：普通便签不进泳道。
       ...(input.laneStatus !== undefined
-        ? { lane: makeTaskLane(input.laneStatus, input.agentPreset, input.model) }
+        ? { lane: makeTaskLane(input.laneStatus, input.agentPreset, input.model, input.permissionPreset) }
         : {}),
       ...(input.workspace !== undefined && input.workspace.trim() !== ''
         ? { workspace: input.workspace.trim() }
@@ -314,12 +323,20 @@ export class NotesService extends TypertRemoteService {
             : undefined
       const model: NoteModelSelection | undefined =
         patch.lane.model === undefined ? current.lane?.model : (patch.lane.model ?? undefined)
+      // 权限预设：给值即覆盖，trim 后空串 = 清除回宿主默认；未给保留原值。
+      const permissionPreset: string | undefined =
+        patch.lane.permissionPreset === undefined
+          ? current.lane?.permissionPreset
+          : patch.lane.permissionPreset.trim() !== ''
+            ? patch.lane.permissionPreset.trim()
+            : undefined
       lane = {
         ...current.lane,
         status,
         ...(patch.lane.run !== undefined ? { run: patch.lane.run } : {}),
         ...(agentPreset !== undefined ? { agentPreset } : {}),
         ...(model !== undefined ? { model } : {}),
+        ...(permissionPreset !== undefined ? { permissionPreset } : {}),
       }
     }
     // 改到不同状态且当前 run 帧还开着时，先把该帧收尾为「用户手动接管」；
@@ -516,16 +533,32 @@ export class NotesService extends TypertRemoteService {
     if (this.task === undefined) return { ok: false, reason: 'no-dispatch' }
     const workspace = (current.workspace ?? '').trim()
     if (workspace === '') return { ok: false, reason: 'missing-workspace' }
-    const snapshot = current
 
     let sessionId: string
     try {
       sessionId = await this.task.createSession({
         workspace,
         ...(current.lane.agentPreset !== undefined ? { agentPreset: current.lane.agentPreset } : {}),
+        ...(current.lane.permissionPreset !== undefined
+          ? { permissionPreset: current.lane.permissionPreset }
+          : {}),
+        ...(current.lane.sessionId !== undefined ? { sessionId: current.lane.sessionId } : {}),
       })
     } catch {
       return { ok: false, reason: 'dispatch-failed' }
+    }
+
+    // 首次执行（未绑定时）把新建的会话 id 落进 lane，此后固定复用同一会话，不再每次新开。
+    // 直写内存表不经 update，避免触发「改状态即接管」撤销租约的钩子。
+    // rollback 目标改为「已带 sessionId 的最新版」，避免回滚把刚绑定的会话 id 抹掉。
+    let rollbackSnapshot: NoteRecord = current
+    if (current.lane.sessionId !== sessionId) {
+      const latest = this.table.get(id)
+      if (latest?.lane !== undefined) {
+        const bound: NoteRecord = { ...latest, lane: { ...latest.lane, sessionId }, updatedAt: Date.now() }
+        await this.table.put(id, bound)
+        rollbackSnapshot = bound
+      }
     }
 
     // 必须在投递前选好，第一个 turn 才用得上。
@@ -545,7 +578,7 @@ export class NotesService extends TypertRemoteService {
     try {
       await this.task.prompt({ noteId: id, title: current.title, sessionId, workspace })
     } catch {
-      await this.rollbackTaskExecute(id, snapshot)
+      await this.rollbackTaskExecute(id, rollbackSnapshot)
       return { ok: false, reason: 'dispatch-failed' }
     }
 
@@ -566,11 +599,11 @@ export class NotesService extends TypertRemoteService {
 
   /** 缺省 / 查询抛错一律空目录，编辑器据此只显示「宿主默认」。 */
   async taskTargets(): Promise<TaskTargets> {
-    if (this.task === undefined) return { models: [], presets: [] }
+    if (this.task === undefined) return { models: [], presets: [], permissions: [] }
     try {
       return await this.task.listTaskTargets()
     } catch {
-      return { models: [], presets: [] }
+      return { models: [], presets: [], permissions: [] }
     }
   }
 
@@ -585,6 +618,20 @@ export class NotesService extends TypertRemoteService {
     await this.table.put(id, next)
     this.broadcastChanged()
     return { ok: true, note: next }
+  }
+
+  /** 取/清任务执行会话绑定。传空 / undefined = 清空回「每次新建」；给值 = 固定复用该会话。 */
+  async setTaskSession(id: NoteId, sessionId: string | undefined): Promise<NoteRecord | undefined> {
+    const current = this.table.get(id)
+    if (current === undefined) return undefined
+    if (current.lane === undefined) return undefined
+    const trimmed = (sessionId ?? '').trim()
+    const { sessionId: _previous, ...laneRest } = current.lane
+    const lane: NoteLane = trimmed !== '' ? { ...laneRest, sessionId: trimmed } : laneRest
+    const next: NoteRecord = { ...current, lane, updatedAt: Date.now() }
+    await this.table.put(id, next)
+    this.broadcastChanged()
+    return next
   }
 
   /** 删 lease 行 + 直写恢复 grant 前的整张便签。 */
@@ -690,6 +737,7 @@ markRemoteMethods(NotesService.prototype, [
   { method: 'delete' },
   { method: 'getAgentBridgeState' },
   { method: 'taskExecute' },
+  { method: 'setTaskSession' },
   { method: 'listWorkspaces' },
   { method: 'taskTargets' },
   { method: 'taskReset' },

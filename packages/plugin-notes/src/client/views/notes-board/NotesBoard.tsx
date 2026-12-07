@@ -64,6 +64,7 @@ export function NotesBoard(props: NotesBoardProps): JSX.Element {
     toggleSchedule,
     execute,
     reset,
+    clearTaskSession,
     createTask,
   } = useNotesBoard({ face: props.face, ...(props.surface === undefined ? {} : { surface: props.surface }) })
 
@@ -173,6 +174,7 @@ export function NotesBoard(props: NotesBoardProps): JSX.Element {
           onToggleSchedule={toggleSchedule}
           onExecute={execute}
           onReset={reset}
+          onClearTaskSession={clearTaskSession}
           onCreateTask={createTask}
         />
       </div>

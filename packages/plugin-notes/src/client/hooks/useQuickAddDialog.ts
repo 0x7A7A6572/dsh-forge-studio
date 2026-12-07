@@ -80,7 +80,7 @@ export function useQuickAddDialog(options: UseQuickAddDialogOptions): UseQuickAd
   /** 候选是否已加载完成：未就绪时不写「（无候选）」（避免提示闪一下）。 */
   const [workspacesReady, setWorkspacesReady] = useState(false)
   /** 任务执行目标目录（模型 / Agent 预设）：挂载即拉，失败即空目录。 */
-  const [taskTargets, setTaskTargets] = useState<TaskTargets>({ models: [], presets: [] })
+  const [taskTargets, setTaskTargets] = useState<TaskTargets>({ models: [], presets: [], permissions: [] })
   /** EditorPageDialog 填进来的关闭闸（有改动先确认）；还没填时退回直接关浮层。 */
   const requestCloseRef = useRef<(() => void) | null>(null)
 
@@ -160,6 +160,7 @@ export function useQuickAddDialog(options: UseQuickAddDialogOptions): UseQuickAd
     const targets = taskPatch.on
       ? taskTargetCreateInput({
         agentPreset: taskPatch.agentPreset,
+        permissionPreset: taskPatch.permissionPreset,
         ...(taskPatch.model !== undefined ? { model: taskPatch.model } : {}),
       })
       : {}

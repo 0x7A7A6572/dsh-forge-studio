@@ -80,6 +80,10 @@ export const noteRecordSchema = z.object({
           reasoningEffort: z.string().optional(),
         })
         .optional(),
+      // 执行会话权限预设（旧记录无 → optional；见 types.ts NoteLane.permissionPreset）。
+      permissionPreset: z.string().optional(),
+      // 绑定的执行会话 id（旧记录无 → optional；见 types.ts NoteLane.sessionId）。
+      sessionId: z.string().optional(),
     })
     .optional(),
   // schedule 可选（无默认、不回填）：任务定时执行日程（仅任务便签有意义）。

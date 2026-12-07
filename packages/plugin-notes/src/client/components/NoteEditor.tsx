@@ -96,6 +96,9 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
     setModelValue,
     modelOptionGroups,
     presetOptions,
+    permissionPreset,
+    setPermissionPreset,
+    permissionOptions,
     taskDetailOpen,
     setTaskDetailOpen,
     taskWorkspaceMissing,
@@ -688,6 +691,27 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
                     />
                   </span>
                 </div>
+                {/* 权限：执行会话初始化用的权限预设，避免自动执行被审批/权限拦住。 */}
+                <div style={formRow}>
+                  <span style={formBox}>
+                    <span style={formBoxLabel}>权限：</span>
+                    <NoteSelect
+                      variant="inline"
+                      value={permissionPreset}
+                      disabled={saving}
+                      ariaLabel="执行会话权限"
+                      title="执行会话用哪个权限预设（宿主默认 = 不指定，跑宿主给新会话的默认权限）"
+                      onChange={(next) => {
+                        setPermissionPreset(next);
+                        markDirty();
+                      }}
+                      options={[
+                        { value: "", label: "宿主默认" },
+                        ...permissionOptions.map((entry) => ({ value: entry.id, label: entry.name })),
+                      ]}
+                    />
+                  </span>
+                </div>
                 {/* nextAt 由 host 保存时重算写回，这里只编辑与预览；便签正文即提示词。 */}
                 <div style={scheduleRow} aria-label="定时执行">
                     <label className={styles.schedSwitch}>
@@ -958,7 +982,7 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
                         />
                       )}
                       <span style={scheduleDetailNote}>
-                        到点自动按工作区新开会话执行，便签正文就是提示词。
+                        到点按工作区新建/复用同一个执行会话来跑，便签正文就是提示词；权限按上面的「权限」预设初始化。
                         卡片停在『待规划 / 已完成 / 已失败』时不会跑，拖回『待办』就恢复。
                       </span>
                     </div>
@@ -1077,6 +1101,7 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
                 : "长期有效"
             }`,
             `工作区：${workspace.trim() !== "" ? workspace : "还没选（任务必须有工作区）"}`,
+            `权限：${permissionPreset.trim() !== "" ? permissionPreset : "宿主默认"}`,
             "提示词 = 便签正文；卡片停在『待规划 / 已完成 / 已失败』时不会跑，拖回『待办』就恢复",
             `连续失败 ${SCHEDULE_MAX_FAILURES} 次自动停用；单次执行超过 ${
               SCHEDULE_RUN_TIMEOUT_MS / 60_000

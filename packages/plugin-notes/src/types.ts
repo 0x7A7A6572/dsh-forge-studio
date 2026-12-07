@@ -33,7 +33,12 @@ export interface NoteModelSelection {
   readonly reasoningEffort?: string
 }
 
-/** 便签的任务泳道身份：存在即任务，普通便签无此字段。 */
+/**
+ * 执行会话的权限预设（执行时初始化新会话的 sandbox 模式 + 审批策略）。
+ * 与宿主 permissionPresets 的预设名对应；空串 / 缺省 = 不指定，沿用宿主给新会话的默认。
+ */
+export type NotePermissionPreset = string
+
 export interface NoteLane {
   readonly status: TaskStatus
   readonly run?: NoteRun
@@ -42,6 +47,16 @@ export interface NoteLane {
   readonly agentPreset?: string
   /** 缺省 = 宿主默认模型。 */
   readonly model?: NoteModelSelection
+  /**
+   * 执行会话权限预设：缺省 = 不指定，沿用宿主默认。
+   * 任务便签专用；执行时据此初始化新会话的权限，避免被审批/权限拦住。
+   */
+  readonly permissionPreset?: NotePermissionPreset
+  /**
+   * 绑定的执行会话 id：缺省 = 每次按工作区新建；给值 = 复用该会话（首次自动创建后回写）。
+   * 任务便签专用；让定时任务稳定落在同一会话，而不是每次开新会话。
+   */
+  readonly sessionId?: string
 }
 
 export interface TaskModelOption {
@@ -60,10 +75,17 @@ export interface TaskPresetOption {
   readonly name: string
 }
 
+/** 权限预设候选（宿主 permissionPresets 的名与展示名）。 */
+export interface TaskPermissionOption {
+  readonly id: string
+  readonly name: string
+}
+
 /** notes/taskTargets 的返回值；宿主没装会话控制器或预设服务时为空目录。 */
 export interface TaskTargets {
   readonly models: readonly TaskModelGroup[]
   readonly presets: readonly TaskPresetOption[]
+  readonly permissions: readonly TaskPermissionOption[]
 }
 
 export const SCHEDULE_MODES = ['once', 'interval', 'daily', 'weekly', 'monthly'] as const
@@ -162,6 +184,8 @@ export interface NoteCreateInput {
   /** 仅与 laneStatus 搭配才有意义；agentPreset trim 后空串视同未给。 */
   readonly agentPreset?: string
   readonly model?: NoteModelSelection
+  /** 仅与 laneStatus 搭配才有意义；权限预设空串视同未给。 */
+  readonly permissionPreset?: NotePermissionPreset
   /** 仅与 laneStatus 搭配才有意义。 */
   readonly schedule?: NoteScheduleInput
 }
@@ -185,6 +209,8 @@ export interface NoteUpdateInput {
     readonly agentPreset?: string
     /** null = 清除（唯一清除信号）；未给保留原值；给对象整体替换。 */
     readonly model?: NoteModelSelection | null
+    /** trim 后空串 = 清除（回宿主默认）；未给保留原值。 */
+    readonly permissionPreset?: string
   }
   /** trim 后空串 = 清除（此后执行被拒 missing-workspace）；未给保留原值。 */
   readonly workspace?: string

@@ -30,6 +30,8 @@ export interface TaskLanesProps {
   /** 卡片上设置/清除截止日期。 */
   readonly onSetDue: (note: NoteRecord, dueAt: number | undefined) => void
   readonly onToggleSchedule: (note: NoteRecord) => void
+  /** 解除任务执行会话绑定。 */
+  readonly onClearTaskSession: (note: NoteRecord) => void
 }
 
 /** 列头状态点的色：只借状态语义，不跟纸色走。 */
@@ -125,6 +127,7 @@ export function TaskLanes(props: TaskLanesProps): JSX.Element {
                     onReset={() => props.onReset(note)}
                     onSetDue={(dueAt) => props.onSetDue(note, dueAt)}
                     onToggleSchedule={() => props.onToggleSchedule(note)}
+                    onClearTaskSession={() => props.onClearTaskSession(note)}
                   />
                 ))}
               </ul>

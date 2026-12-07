@@ -176,6 +176,15 @@ export function scheduleSignature(schedule: NoteScheduleInput | NoteSchedule | u
   ])
 }
 
+/**
+ * 允许进入执行会话的权限预设名：空串 / undefined → undefined（不指定，沿用宿主默认）。
+ * 仅做 trim，是否合法由宿主的 permissionPresets 决定；用于落库前归一。
+ */
+export function normalizePermissionPreset(value: string | undefined): string | undefined {
+  const trimmed = value?.trim() ?? ''
+  return trimmed === '' ? undefined : trimmed
+}
+
 /** datetime-local 控件值格式：'YYYY-MM-DDTHH:mm'。 */
 export function toLocalDateTimeInput(ts: number): string {
   const d = new Date(ts)
