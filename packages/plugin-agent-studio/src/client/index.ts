@@ -11,6 +11,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+// dsh 0.3 把 Global/Session 标准 props 的增广拆到了独立的 ui-session 与
+// ui-session-status 包（useSessions / useSession / useSessionStatus / sessionId），
+// 只引入 conversation 已拿不到这些 hook 的类型。
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 // 右侧栏服务与 sidebar.right.pane.tab 的 SlotMap 增广来自本地 ambient 声明
 // （src/client/types/sidebar-right.d.ts），不依赖 sidebar-right 包，避免构建机缺包。
 import { agentStudioOf, mountAgentStudioRemote } from './core/remote.ts'

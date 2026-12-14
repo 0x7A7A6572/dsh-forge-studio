@@ -13,7 +13,6 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 // type-only：载入 Context 增广（ctx.sessionController）与请求形状。
 import type {
-  ModelCatalog,
   SessionCreateRequest,
   SessionListRequest,
   SessionPromptRequest,
@@ -57,6 +56,16 @@ interface PresetLookup {
     readonly name?: string
     readonly broken?: string
   }[]>
+}
+
+/**
+ * 模型目录的结构面：dsh 0.3 起模型目录由 llm 服务提供（listProviders +
+ * listModels），不再挂在 sessionController.modelCatalog 上。同样用结构面，
+ * 避免新增 dsh-llm 依赖。
+ */
+interface LlmCatalogLookup {
+  listProviders?(): readonly unknown[]
+  listModels?(provider: string): Promise<readonly unknown[]>
 }
 
 export const TASK_DISPATCH_MARK = '⇲'
@@ -206,19 +215,59 @@ export function installTaskRuntime(ctx: Context): NotesTaskRuntime {
     },
   }
 
-  async function listModels(): Promise<readonly TaskModelGroup[]> {
-    const sessionController = ctx.get('sessionController')
-    if (sessionController === undefined) return []
+  /** 读取 llm 服务；未声明的服务访问可能直接抛，get 与属性访问两条都包住。 */
+  function llmCatalog(): LlmCatalogLookup | undefined {
     try {
-      const catalog: ModelCatalog = await sessionController.modelCatalog()
-      return catalog.groups.map((group) => ({
-        id: group.id,
-        name: group.name,
-        models: group.models.map((entry) => ({ id: entry.id, name: entry.name })),
-      }))
+      const viaGet = (ctx as unknown as { get?: (key: string) => unknown }).get?.('llm')
+      if (viaGet !== undefined && viaGet !== null) return viaGet as LlmCatalogLookup
+    } catch { /* 落到属性访问 */ }
+    try {
+      const viaProp = (ctx as unknown as Record<string, unknown>).llm
+      if (viaProp !== undefined && viaProp !== null) return viaProp as LlmCatalogLookup
+    } catch { /* 没有这个服务 */ }
+    return undefined
+  }
+
+  async function listModels(): Promise<readonly TaskModelGroup[]> {
+    const llm = llmCatalog()
+    const listProviders = llm?.listProviders
+    const listModelsOf = llm?.listModels
+    if (llm === undefined || listProviders === undefined || listModelsOf === undefined) return []
+    let providers: readonly unknown[]
+    try {
+      providers = listProviders.call(llm)
     } catch {
       return []
     }
+    if (!Array.isArray(providers)) return []
+    const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+      value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : undefined
+    const nameOf = (record: Record<string, unknown>, fallback: string): string =>
+      typeof record.name === 'string' && record.name !== '' ? record.name : fallback
+    const groups = await Promise.all(providers.map(async (raw): Promise<TaskModelGroup | undefined> => {
+      const provider = asRecord(raw)
+      const providerId = typeof provider?.id === 'string' ? provider.id : ''
+      if (provider === undefined || providerId === '') return undefined
+      let models: readonly unknown[]
+      try {
+        models = await listModelsOf.call(llm, providerId)
+      } catch {
+        return undefined
+      }
+      if (!Array.isArray(models)) return undefined
+      const options: { readonly id: string; readonly name: string }[] = []
+      for (const entry of models) {
+        const model = asRecord(entry)
+        const modelId = typeof model?.id === 'string' ? model.id : ''
+        if (model === undefined || modelId === '') continue
+        options.push({ id: modelId, name: nameOf(model, modelId) })
+      }
+      if (options.length === 0) return undefined
+      return { id: providerId, name: nameOf(provider, providerId), models: options }
+    }))
+    return groups.filter((group): group is TaskModelGroup => group !== undefined)
   }
 
   async function listPresets(): Promise<readonly { readonly id: string; readonly name: string }[]> {
