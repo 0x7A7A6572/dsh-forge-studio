@@ -35,10 +35,10 @@
     "dsh": ">=0.3.0-rc.2"
   },
   "dependencies": {
-    "@zzerx/dsh-plugin-agent-studio": "^0.2.0",
-    "@zzerx/dsh-plugin-daily-log": "^0.4.4",
-    "@zzerx/dsh-plugin-memory": "^0.4.4",
+    "@zzerx/dsh-plugin-agent-studio": "^0.2.4",
+    "@zzerx/dsh-plugin-daily-log": "^0.4.7",
+    "@zzerx/dsh-plugin-memory": "^0.4.8",
     "@zzerx/dsh-plugin-notes": "^0.8.0",
-    "@zzerx/dsh-plugin-usage-billing": "^1.3.1"
+    "@zzerx/dsh-plugin-usage-billing": "^1.3.4"
   }
 }
