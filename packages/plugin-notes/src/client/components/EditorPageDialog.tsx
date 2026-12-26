@@ -90,7 +90,7 @@ export function EditorPageDialog(props: EditorPageDialogProps): JSX.Element {
     initialColor: editing ? editing.color : undefined,
     initialLane,
     initialLaneStatus,
-    initialWorkspace: editing?.workspace,
+    initialWorkspace: editing ? editing.workspace : draft?.workspace,
     initialSchedule: editing?.schedule,
     defaultTitle: props.defaultTitle,
     workspaceOptions: props.workspaceOptions,

@@ -13,6 +13,7 @@
 
 import type { NoteColor } from '../../types.ts';
 import type { NoteDraft } from './notes-nav.ts';
+import type { WorkspaceFilter } from './board-filter.ts';
 
 /** 便签板显示模式：grid 纸卡墙 / 任务泳道（五列看板）/ calendar 月历。 */
 export type BoardView = 'grid' | 'lanes' | 'calendar';
@@ -42,6 +43,7 @@ const state = {
   laneLayout: 'columns' as LaneLayout,
   /** 颜色筛选；空数组 = 不过滤（显示全部颜色）。 */
   colors: [] as readonly NoteColor[],
+  workspaceFilter: undefined as WorkspaceFilter,
   /** 文字搜索（标题/正文）；空串 = 不过滤。 */
   query: '',
 };
@@ -124,6 +126,14 @@ export const boardStore = {
   clearColors(): void {
     if (state.colors.length === 0) return;
     state.colors = [];
+    emit();
+  },
+  get workspaceFilter(): WorkspaceFilter {
+    return state.workspaceFilter;
+  },
+  setWorkspaceFilter(workspace: WorkspaceFilter): void {
+    if (state.workspaceFilter === workspace) return;
+    state.workspaceFilter = workspace;
     emit();
   },
   get query(): string {

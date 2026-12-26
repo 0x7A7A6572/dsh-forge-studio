@@ -25,6 +25,7 @@ import type { NoteOpenMode, NotesConfig, NotesEntryConfig } from '../types.ts'
 import { DEFAULT_NOTES_ENTRY_CONFIG, NOTES_NAMESPACE, notesOpenMode } from '../types.ts'
 import { mountNotesRemote, notesOf } from './core/notes-remote.ts'
 import { boardStore } from './core/board-store.ts'
+import type { NoteDraft } from './core/notes-nav.ts'
 import { mountNotesStats, mountNotesChangeWatch, refreshNotesStats } from './core/notes-stats.ts'
 import { mountNoteImages } from './core/note-image-cache.ts'
 import { mountNoteFiles } from './core/note-file-cache.ts'
@@ -104,13 +105,26 @@ export function apply(ctx: Context): void {
         }, 'plugin-notes: conversation image channel')
       })
 
+      // 与宿主工作区导航一致：mainView 引用标识当前会话，便签板打开时仍可读取。
+      const newNoteDraft = (draft?: NoteDraft, sessionId?: string): NoteDraft | undefined => {
+        const sessions = ctx.get('sessions') as {
+          list: { getSnapshot(): { byId: Record<string, { cwd?: string; retainedBy: { mainView?: number } }> } }
+        } | undefined
+        const rows = sessions?.list.getSnapshot().byId
+        const session = sessionId === undefined
+          ? Object.values(rows ?? {}).find((row) => (row.retainedBy.mainView ?? 0) > 0)
+          : rows?.[sessionId]
+        const workspace = session?.cwd?.trim()
+        return workspace ? { ...draft, workspace } : draft
+      }
+
       const face: NotesUiFace = {
         notes,
         scope,
         openBoard,
         openTaskLanes,
         capture: (draft) => {
-          boardStore.showQuickAdd(draft)
+          boardStore.showQuickAdd(newNoteDraft(draft))
         },
         create: async (input) => {
           const result = await notes.create({
@@ -157,7 +171,7 @@ export function apply(ctx: Context): void {
         }
       }
 
-      const boardFace: NotesBoardFace = { ...face, closeBoard, openBoard, openTaskSession }
+      const boardFace: NotesBoardFace = { ...face, closeBoard, openBoard, openTaskSession, newNoteDraft }
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
@@ -206,7 +220,10 @@ export function apply(ctx: Context): void {
         id: 'zzerx-notes-toolbar',
         order: ORDER,
         label: '便签入口',
-      }, () => createElement(NotesInputToolbar, { ...face })))
+      }, (props) => createElement(NotesInputToolbar, {
+        ...face,
+        capture: (draft) => boardStore.showQuickAdd(newNoteDraft(draft, props.sessionId)),
+      })))
 
       // owner 只给 messageId，正文由组件自己从 chat 快照取。
       ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
@@ -214,7 +231,11 @@ export function apply(ctx: Context): void {
         id: 'zzerx-notes-save-message',
         order: ORDER,
         label: '存成便签',
-      }, (props) => createElement(NotesSaveMessageAction, { ...face, ...props })))
+      }, (props) => createElement(NotesSaveMessageAction, {
+        ...face,
+        ...props,
+        capture: (draft) => boardStore.showQuickAdd(newNoteDraft(draft, props.sessionId)),
+      })))
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
