@@ -26,6 +26,8 @@ export interface NoteDraft {
   readonly title?: string
   /** 预填正文。 */
   readonly text?: string
+  /** 新建时预选的会话工作区。 */
+  readonly workspace?: string
 }
 
 /** 新建/编辑草稿目标（沿用原 board-view Draft 语义，类型上收至此）。 */

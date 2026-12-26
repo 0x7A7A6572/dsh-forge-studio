@@ -164,6 +164,7 @@ export function NotesBoard(props: NotesBoardProps): JSX.Element {
       <div style={bodyWrap}>
         <BoardMain
           notes={notes}
+          workspaces={workspaces}
           busy={busy}
           onEdit={openEditor}
           onTogglePin={togglePin}

@@ -22,7 +22,7 @@ import { lanePatchForSave, taskTargetCreateInput } from '../../core/task-lanes.t
 import { boardStore } from '../../core/board-store.ts'
 import { announceNotesPanel, watchSiblingPanels } from '../../core/notes-panel.ts'
 import { notesChangeBus, notesStatsStore } from '../../core/notes-stats.ts'
-import type { EditorTarget } from '../../core/notes-nav.ts'
+import type { EditorTarget, NoteDraft } from '../../core/notes-nav.ts'
 import { notesNav } from '../../core/notes-nav.ts'
 import type { NotesRemote } from '../../core/notes-remote.ts'
 import type { NoteSaveOptions, NoteTaskDraft } from '../../components/NoteEditor.tsx'
@@ -33,6 +33,7 @@ export interface NotesBoardFace {
   readonly closeBoard: () => void
   /** 打开本面板（可能已被其它界面替代）：跳转会话前先把便签板让出来。 */
   readonly openBoard?: () => void
+  readonly newNoteDraft?: () => NoteDraft | undefined
   /**
    * 跳转到指定会话（宿主 uiWorkspace.openSession 的封装）。
    * 宿主未装 ui-workspace 时为 undefined，按钮不显示。
@@ -57,7 +58,7 @@ const EXECUTE_NEEDS_SESSION_HINT = '执行需要宿主能新建会话（会话�
 
 /** 任务必须自带工作区，没有默认值。 */
 const EXECUTE_NEEDS_WORKSPACE_HINT =
-  '这张任务便签还没指定工作区：打开它，在「设为任务」底下选一个工作区再执行'
+  '这张任务便签还没关联工作区：打开它，在「设为任务」旁选一个工作区再执行'
 
 function executeError(
   reason: 'missing' | 'busy' | 'missing-workspace' | 'no-dispatch' | 'dispatch-failed',
@@ -156,6 +157,16 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
   const editing = useSyncExternalStore(notesNav.subscribe, () => notesNav.editing)
   const helpOpen = useSyncExternalStore(notesNav.subscribe, () => notesNav.helpOpen)
   const editorRequestCloseRef = useRef<(() => void) | null>(null)
+  function openCreateEditor(laneStatus?: TaskStatus): void {
+    const draft = face.newNoteDraft?.()
+    notesNav.openEditor({
+      mode: 'create',
+      ...(laneStatus === undefined ? {} : { laneStatus }),
+      ...(draft === undefined ? {} : { draft }),
+    })
+  }
+  // 编辑目标是打开时的快照；自动保存后用上次成功写入的值判断工作区是否再次改变。
+  const savedWorkspaceRef = useRef<{ target: EditorTarget; workspace: string } | null>(null)
 
   const scope = face.scope
   const snapshot = useSyncExternalStore(
@@ -186,7 +197,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 挂载即拉（不等开板）：编辑器的「用默认（目录）」文案依赖它。
+  // 挂载时加载编辑器和筛选共用的工作区候选。
   useEffect(() => {
     let alive = true
     void face.notes
@@ -290,7 +301,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     const close = options?.close !== false
     const save = (action: () => Promise<unknown>): Promise<boolean> =>
       options?.silent === true ? quietRun(action) : run(action)
-    // 空串 = 未指定工作区（任务必须有，见 host 侧 missing-workspace）。
+    // 空串 = 未关联；任务执行前必须选择工作区。
     const workspace = taskPatch.workspace.trim()
     const target = {
       agentPreset: taskPatch.agentPreset,
@@ -316,7 +327,10 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
       // 状态未改不发 lane（陈旧快照会回滚宿主已 settle 的状态）；关掉开关 → clear。
       const laneForUpdate = lanePatchForSave(taskPatch.on, taskPatch.status, current.note.lane, target)
       // 改过才发：空串 = 清除工作区（此后执行会被拒）。
-      const workspaceChanged = workspace !== (current.note.workspace ?? '')
+      const savedWorkspace = savedWorkspaceRef.current
+      const workspaceChanged = workspace !== (savedWorkspace?.target === current
+        ? savedWorkspace.workspace
+        : (current.note.workspace ?? '').trim())
       // 只发签名变过的日程：未改不发，免得宿主写回的 nextAt/lastResult 被覆盖；
       // 草稿缺失而便签上有 → 发 null 清除。
       const draftSchedule: NoteScheduleInput | undefined = taskPatch.on ? taskPatch.schedule : undefined
@@ -337,6 +351,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
         ...(schedulePatch !== undefined ? { schedule: schedulePatch } : {}),
       }
       const ok = await save(() => face.notes.update(current.note.id, patch))
+      if (ok && workspaceChanged) savedWorkspaceRef.current = { target: current, workspace }
       if (ok && close) notesNav.closeEditor()
     }
   }
@@ -422,7 +437,7 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
     toggleHelp: () => notesNav.setHelpOpen(!helpOpen),
     closeHelp: () => notesNav.setHelpOpen(false),
     openEditor: (note) => notesNav.openEditor({ mode: 'edit', note }),
-    createNote: () => notesNav.openEditor({ mode: 'create' }),
+    createNote: () => openCreateEditor(),
     closeEditor: () => notesNav.closeEditor(),
     editorRequestCloseRef,
     saveDraft,
@@ -448,6 +463,6 @@ export function useNotesBoard(options: UseNotesBoardOptions): UseNotesBoardResul
           },
         }
       : {}),
-    createTask: (status) => notesNav.openEditor({ mode: 'create', laneStatus: status }),
+    createTask: (status) => openCreateEditor(status),
   }
 }

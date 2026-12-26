@@ -16,17 +16,22 @@ import type { LaneLayout } from '../../../core/board-store.ts'
 import { boardPrefs } from '../../../core/board-prefs.ts'
 import {
   partitionNotes,
+  boardWorkspaceOptions,
   filterNotesByColors,
+  filterNotesByWorkspace,
   filterTaskNotes,
   searchNotes,
   initialWindow,
   nextWindow,
   type LazyWindow,
+  type WorkspaceFilter,
 } from '../../../core/board-filter.ts'
+import type { WorkspaceOption } from '../../../core/workspace-path.ts'
 
 /** BoardMain 需要的 props 子集（数据 + 动作回调）。 */
 export interface UseBoardMainOptions {
   readonly notes: readonly NoteRecord[]
+  readonly workspaces: readonly string[]
   readonly onEdit: (note: NoteRecord) => void
   readonly onTogglePin: (note: NoteRecord) => void
   readonly onToggleArchive: (note: NoteRecord) => void
@@ -45,6 +50,8 @@ export interface UseBoardMainResult {
   readonly view: BoardView
   readonly laneLayout: LaneLayout
   readonly colors: readonly NoteColor[]
+  readonly workspaceFilter: WorkspaceFilter
+  readonly workspaceOptions: readonly WorkspaceOption[]
   readonly query: string
   readonly sentinelRef: React.RefObject<HTMLDivElement>
   readonly listScrollRef: React.RefObject<HTMLDivElement>
@@ -71,6 +78,7 @@ export interface UseBoardMainResult {
   readonly setQuery: (query: string) => void
   readonly toggleColor: (color: NoteColor) => void
   readonly clearColors: () => void
+  readonly setWorkspaceFilter: (workspace: WorkspaceFilter) => void
 }
 
 /** BoardMain 的状态与派生数据。 */
@@ -78,6 +86,7 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
   const view = useSyncExternalStore(boardStore.subscribe, () => boardStore.view)
   const laneLayout = useSyncExternalStore(boardStore.subscribe, () => boardStore.laneLayout)
   const colors = useSyncExternalStore(boardStore.subscribe, () => boardStore.colors)
+  const workspaceFilter = useSyncExternalStore(boardStore.subscribe, () => boardStore.workspaceFilter)
   const query = useSyncExternalStore(boardStore.subscribe, () => boardStore.query)
   const hideTaskNotes = useSyncExternalStore(boardPrefs.subscribe, () => boardPrefs.hideTaskNotes)
 
@@ -91,7 +100,14 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
   // 归档 dock 展开后把列表滚到底所需（列表 div 本身是滚动容器）。
   const listScrollRef = useRef<HTMLDivElement>(null)
 
-  const { active, archived } = useMemo(() => partitionNotes(options.notes), [options.notes])
+  const workspaceOptions = useMemo(
+    () => boardWorkspaceOptions(options.notes, options.workspaces, workspaceFilter),
+    [options.notes, options.workspaces, workspaceFilter],
+  )
+  const { active, archived } = useMemo(
+    () => partitionNotes(filterNotesByWorkspace(options.notes, workspaceFilter)),
+    [options.notes, workspaceFilter],
+  )
   // 「隐藏任务便签」只作用于纸卡墙（grid）：看板本身就是任务视图，日历也不筛。
   // 其它视图下按未隐藏处理，避免切视图时数据被悄悄抽走。
   const hideForGrid = view === 'grid' && hideTaskNotes
@@ -110,7 +126,7 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
   useEffect(() => {
     setWin(initialWindow())
     setArchivedOpen(false)
-  }, [view, colors, query, hideTaskNotes])
+  }, [view, colors, workspaceFilter, query, hideTaskNotes])
 
   const activeVisible = useMemo(() => activeMatched.slice(0, win.active), [activeMatched, win.active])
   const archivedVisible = useMemo(
@@ -125,7 +141,7 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
     (archivedOpen ? archivedMatched.length - archivedVisible.length : 0)
 
   const noNotes = options.notes.length === 0
-  const hasFilter = colors.length > 0 || query.trim() !== ''
+  const hasFilter = colors.length > 0 || workspaceFilter !== undefined || query.trim() !== ''
   const noMatch = hasFilter && activeMatched.length === 0 && archivedMatched.length === 0
 
   // 底部哨兵观察：宿主外层或列表 div 任意一方滚动到哨兵附近都触发（不依赖
@@ -187,6 +203,8 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
     view,
     laneLayout,
     colors,
+    workspaceFilter,
+    workspaceOptions,
     query,
     sentinelRef,
     listScrollRef,
@@ -211,5 +229,6 @@ export function useBoardMain(options: UseBoardMainOptions): UseBoardMainResult {
     setQuery: (next) => boardStore.setQuery(next),
     toggleColor: (color) => boardStore.toggleColor(color),
     clearColors: () => boardStore.clearColors(),
+    setWorkspaceFilter: (next) => boardStore.setWorkspaceFilter(next),
   }
 }
