@@ -6,6 +6,7 @@
 
 import type { NoteColor, NoteRecord } from '../../types.ts'
 import { mdToPlainText } from './markdown-text.ts'
+import { workspaceSelectOptions, type WorkspaceOption } from './workspace-path.ts'
 
 /** 便签板主排序：置顶优先，其次最近更新在前。 */
 export function sortNotes(notes: readonly NoteRecord[]): NoteRecord[] {
@@ -41,6 +42,36 @@ export function filterNotesByColors(
 ): NoteRecord[] {
   if (colors.length === 0) return [...notes]
   return notes.filter((note) => colors.includes(note.color))
+}
+
+/** undefined 显示全部；空串只显示未关联工作区的便签。 */
+export type WorkspaceFilter = string | undefined
+
+export function filterNotesByWorkspace(
+  notes: readonly NoteRecord[],
+  workspace: WorkspaceFilter,
+): readonly NoteRecord[] {
+  return workspace === undefined
+    ? notes
+    : notes.filter((note) => (note.workspace?.trim() ?? '') === workspace)
+}
+
+/** 包括历史便签引用的路径，以及当前筛选值（即使最后一条匹配便签被移走）。 */
+export function boardWorkspaceOptions(
+  notes: readonly NoteRecord[],
+  candidates: readonly string[],
+  selected: WorkspaceFilter,
+): readonly WorkspaceOption[] {
+  const paths = new Set<string>()
+  for (const candidate of candidates) {
+    const path = candidate.trim()
+    if (path !== '') paths.add(path)
+  }
+  for (const note of notes) {
+    const path = note.workspace?.trim()
+    if (path) paths.add(path)
+  }
+  return workspaceSelectOptions([...paths], selected ?? '')
 }
 
 /**

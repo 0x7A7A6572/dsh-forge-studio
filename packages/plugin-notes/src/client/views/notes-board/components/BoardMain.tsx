@@ -12,12 +12,14 @@ import { CalendarBoard } from './CalendarBoard.tsx'
 import { NoteCard } from '../../../components/NoteCard.tsx'
 import { TaskLanes } from '../../../components/TaskLanes.tsx'
 import { ColorFilter } from '../../../components/ColorFilter.tsx'
+import { NoteSelect } from '../../../components/NoteSelect.tsx'
 import { EmptyState } from '../../../components/EmptyState.tsx'
 import {
   Archive,
   CalendarDays,
   ChevronRight,
   ClipboardList,
+  Folder,
   Kanban,
   LayoutGrid,
   ListFilter,
@@ -30,6 +32,7 @@ import styles from '../../../styles/notes-board.module.css'
 
 export interface BoardMainProps {
   readonly notes: readonly NoteRecord[]
+  readonly workspaces: readonly string[]
   readonly busy: boolean
   readonly onEdit: (note: NoteRecord) => void
   readonly onTogglePin: (note: NoteRecord) => void
@@ -65,6 +68,8 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
     view,
     laneLayout,
     colors,
+    workspaceFilter,
+    workspaceOptions,
     query,
     sentinelRef,
     listScrollRef,
@@ -89,7 +94,10 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
     setQuery,
     toggleColor,
     clearColors,
+    setWorkspaceFilter,
   } = useBoardMain(props)
+
+  const filterCountValue = colors.length + Number(workspaceFilter !== undefined)
 
   return (
     <>
@@ -144,15 +152,15 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
         {!noNotes && (
           <button
             type="button"
-            title="按颜色筛选"
-            aria-label="按颜色筛选"
-            aria-pressed={filterOpen || colors.length > 0}
+            title="按颜色或工作区筛选"
+            aria-label="按颜色或工作区筛选"
+            aria-expanded={filterOpen}
             className={styles.tool}
-            style={iconToggle(colors.length > 0)}
+            style={iconToggle(filterCountValue > 0)}
             onClick={toggleFilter}
           >
             <ListFilter size={14} />
-            {colors.length > 0 && <span style={filterCount}>{colors.length}</span>}
+            {filterCountValue > 0 && <span style={filterCount}>{filterCountValue}</span>}
           </button>
         )}
 
@@ -186,6 +194,21 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
       {!noNotes && filterOpen && (
         <div style={filterRowStyle}>
           <ColorFilter colors={colors} onToggle={toggleColor} onClear={clearColors} />
+          <div style={workspaceFilterStyle}>
+            <Folder size={13} color={t.labelTertiary} aria-hidden="true" />
+            <NoteSelect
+              value={workspaceFilter === undefined ? '' : `workspace:${workspaceFilter}`}
+              onChange={(value) => setWorkspaceFilter(value === '' ? undefined : value.slice('workspace:'.length))}
+              ariaLabel="按工作区筛选便签"
+              title={workspaceFilter || '按工作区筛选便签'}
+              maxWidth={180}
+              options={[
+                { value: '', label: '全部工作区' },
+                { value: 'workspace:', label: '未关联工作区' },
+                ...workspaceOptions.map(({ path, label }) => ({ value: `workspace:${path}`, label, title: path })),
+              ]}
+            />
+          </div>
         </div>
       )}
 
@@ -287,6 +310,11 @@ export function BoardMain(props: BoardMainProps): JSX.Element {
                 {colors.length > 0 && (
                   <button type="button" style={clearFilterBtn} onClick={clearColors}>
                     清除颜色筛选
+                  </button>
+                )}
+                {workspaceFilter !== undefined && (
+                  <button type="button" style={clearFilterBtn} onClick={() => setWorkspaceFilter(undefined)}>
+                    清除工作区筛选
                   </button>
                 )}
                 {hideTaskNotes && hasTaskNotes && (
@@ -424,8 +452,16 @@ const filterRowStyle: React.CSSProperties = {
   padding: '2px 16px 6px',
   display: 'flex',
   alignItems: 'center',
+  flexWrap: 'wrap',
   gap: 8,
   flex: 'none',
+}
+const workspaceFilterStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  borderInlineStart: `1px solid ${t.borderL1}`,
+  paddingInlineStart: 8,
 }
 const listStyle: React.CSSProperties = {
   flex: 1,

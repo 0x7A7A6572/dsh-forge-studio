@@ -553,8 +553,8 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
         <EditorContent editor={editor} />
       </div>
 
-      <div style={taskAreaStyle} aria-label="任务状态">
-        <div style={taskHeadRow}>
+      <div style={taskHeadRow} role="group" aria-label="便签设置">
+        <div style={taskAreaStyle}>
           <label className={styles.taskSwitch}>
             <input
               type="checkbox"
@@ -593,6 +593,33 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
             </button>
           )}
         </div>
+        <span style={{ ...formBox, flex: "0 1 auto", maxWidth: "100%", ...(taskWorkspaceMissing ? formBoxDanger : {}) }}>
+          <span style={formLabelGroup}>
+            <Folder size={13} style={formBoxIcon} aria-hidden="true" />
+            <span style={formBoxLabel}>工作区：</span>
+          </span>
+          <NoteSelect
+            variant="inline"
+            value={workspace}
+            disabled={saving}
+            ariaLabel="关联工作区"
+            title={workspaceSelectTitle}
+            maxWidth={180}
+            onChange={(next) => {
+              setWorkspace(next);
+              markDirty();
+            }}
+            options={[
+              { value: "", label: workspacePlaceholder },
+              ...workspaceOptions.map((option) => ({ value: option.path, label: option.label, title: option.path })),
+            ]}
+          />
+        </span>
+        {taskWorkspaceMissing && (
+          <span style={taskFormHint}>
+            {schedule?.enabled === true ? "保留自动执行需要关联工作区，或先关闭自动执行" : "执行任务前需关联工作区"}
+          </span>
+        )}
       </div>
 
       {taskOn && (
@@ -637,32 +664,7 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
                       </span>
                     )}
                   </span>
-                  {/* 工作区必选，候选只来自最近会话用过的目录（不给手填新路径）。 */}
-                  <span style={{ ...formBox, ...(taskWorkspaceMissing ? formBoxDanger : {}) }}>
-                    <span style={formLabelGroup}>
-                      <Folder size={13} style={formBoxIcon} aria-hidden="true" />
-                      <span style={formBoxLabel}>工作空间：</span>
-                    </span>
-                    <NoteSelect
-                      variant="inline"
-                      value={workspace}
-                      disabled={saving}
-                      ariaLabel="任务执行工作区"
-                      title={workspaceSelectTitle}
-                      onChange={(next) => {
-                        setWorkspace(next);
-                        markDirty();
-                      }}
-                      options={[
-                        { value: "", label: workspacePlaceholder },
-                        ...workspaceOptions.map((option) => ({ value: option.path, label: option.label, title: option.path })),
-                      ]}
-                    />
-                  </span>
                 </div>
-                {taskWorkspaceMissing && (
-                  <span style={taskFormHint}>任务必须选一个工作区才能执行</span>
-                )}
                 <div style={formRow}>
                   <span style={formBox}>
                     <span style={formBoxLabel}>模型：</span>
@@ -732,7 +734,7 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
                         type="checkbox"
                         className={styles.schedSwitchInput}
                         checked={schedule?.enabled === true}
-                        disabled={saving}
+                        disabled={saving || (taskWorkspaceMissing && schedule?.enabled !== true)}
                         onChange={(e) => {
                           if (e.target.checked) {
                             // 开启 = 授权无人值守执行：先弹行内确认，不确认就不落地。
@@ -1059,8 +1061,8 @@ export function NoteEditor(props: NoteEditorProps): JSX.Element {
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary}`}
-          style={{ ...btnPrimary, ...(saving ? disabledBtn : {}) }}
-          disabled={saving}
+          style={{ ...btnPrimary, ...(saving || (taskWorkspaceMissing && schedule?.enabled === true) ? disabledBtn : {}) }}
+          disabled={saving || (taskWorkspaceMissing && schedule?.enabled === true)}
           title="保存并关闭（Ctrl+Enter；只保存不关闭用 Ctrl+S）"
           onClick={() => void save()}
         >
@@ -1257,7 +1259,8 @@ const popPrimary: React.CSSProperties = {
 
 const taskAreaStyle: React.CSSProperties = {
   display: "flex",
-  flexDirection: "column",
+  alignItems: "center",
+  flexWrap: "wrap",
   gap: 8,
   padding: "8px 10px",
   borderRadius: 10,
@@ -1267,7 +1270,7 @@ const taskAreaStyle: React.CSSProperties = {
 const taskHeadRow: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
-  gap: 8,
+  gap: 12,
   flexWrap: "wrap",
 };
 const laneStatusPill: React.CSSProperties = {

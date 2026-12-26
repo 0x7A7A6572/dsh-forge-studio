@@ -188,8 +188,8 @@ export function useNoteEditor(props: NoteEditorProps) {
     () => workspaceSelectOptions(props.workspaceOptions ?? [], workspace),
     [props.workspaceOptions, workspace],
   );
-  const workspacePlaceholder = props.workspaceReady === false ? "选择工作区…" : "选择工作区（无候选）";
-  const workspaceSelectTitle = workspace !== "" ? `工作区：${workspace}` : "尚未指定工作区";
+  const workspacePlaceholder = props.workspaceReady === false && workspaceOptions.length === 0 ? "加载工作区…" : "未关联";
+  const workspaceSelectTitle = workspace !== "" ? `工作区：${workspace}` : "尚未关联工作区";
   const taskWorkspaceMissing = taskOn && workspace.trim() === "";
   const modelLabel = useMemo(() => {
     for (const group of modelOptionGroups) {
@@ -285,11 +285,8 @@ export function useNoteEditor(props: NoteEditorProps) {
       props.onCancel();
       return;
     }
-    // 缺工作区时展开任务面板，不静默失败。
-    if (taskWorkspaceMissing) {
-      setTaskDetailOpen(true);
-      return;
-    }
+    // 待办可先保存；启用自动执行时必须指定工作区。
+    if (taskWorkspaceMissing && schedule?.enabled === true) return;
     setSaving(true);
     try {
       await props.onSave(
@@ -367,8 +364,8 @@ export function useNoteEditor(props: NoteEditorProps) {
       nextTitle = props.defaultTitle;
       setTitle(nextTitle);
     }
-    // 缺工作区的任务不落盘，等工作区选好后 markDirty 重排。
-    if (draft.taskOn && draft.workspace.trim() === "") {
+    // 不保存没有执行工作区的已启用日程。
+    if (draft.taskOn && draft.schedule?.enabled === true && draft.workspace.trim() === "") {
       setAutoSaveState("idle");
       return;
     }
