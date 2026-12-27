@@ -53,6 +53,8 @@ pnpm --filter @zzerx/dsh-plugin-notes typecheck
 pnpm --filter @zzerx/dsh-plugin-notes build
 ```
 
+便签插件发布：先按 `dev → main` 合并版本变更，然后在 GitHub Actions 的 **Publish notes to npm** 中选择 `main` 并填写 `packages/plugin-notes/package.json` 中的版本号。默认只测试、构建和打包；勾选 **Publish to npm** 才会发布。正式发布需要在仓库 **Settings → Secrets and variables → Actions** 中配置仅有便签包发布权限的 `NPM_TOKEN`。
+
 ## 目录
 
 ```
