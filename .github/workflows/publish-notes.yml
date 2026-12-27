@@ -1,0 +1,60 @@
+name: Publish notes to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version in packages/plugin-notes/package.json
+        required: true
+        type: string
+      publish:
+        description: Publish to npm (unchecked only builds and packs)
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-notes
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - name: Verify release version
+        working-directory: packages/plugin-notes
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node -e 'const { name, version } = require("./package.json"); if (name !== "@zzerx/dsh-plugin-notes" || version !== process.env.RELEASE_VERSION || !/^\d+\.\d+\.\d+$/.test(version)) { console.error(`Expected stable version ${process.env.RELEASE_VERSION}; manifest contains ${name}@${version}`); process.exit(1) }'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run scripts/notes-
+      - run: pnpm --filter @zzerx/dsh-plugin-notes build
+      - name: Pack and inspect the release
+        working-directory: packages/plugin-notes
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - name: Publish the verified package
+        if: inputs.publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -z "$NODE_AUTH_TOKEN" ]]; then
+            echo '::error::Set the repository Actions secret NPM_TOKEN before publishing.'
+            exit 1
+          fi
+          npm publish "$RUNNER_TEMP/zzerx-dsh-plugin-notes-${RELEASE_VERSION}.tgz" --ignore-scripts --access public --registry=https://registry.npmjs.org
